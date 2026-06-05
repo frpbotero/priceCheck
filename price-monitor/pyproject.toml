@@ -1,0 +1,55 @@
+[project]
+name = "price-monitor"
+version = "0.1.0"
+description = "Monitoramento de preços da cesta básica (Busca Preço SEFAZ-AM)"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115,<0.116",
+    "uvicorn[standard]>=0.30,<0.31",
+    "pydantic>=2.8,<3",
+    "pydantic-settings>=2.4,<3",
+    "sqlalchemy>=2.0,<2.1",
+    "alembic>=1.13,<2",
+    "psycopg[binary]>=3.2,<4",
+    "httpx>=0.27,<0.28",
+    "beautifulsoup4>=4.12,<5",
+    "lxml>=5.2,<6",
+    "apscheduler>=3.10,<4",
+    "rapidfuzz>=3.9,<4",
+    "prometheus-client>=0.20,<0.21",
+    "structlog>=24.1,<25",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3,<9",
+    "pytest-asyncio>=0.23,<0.24",
+    "ruff>=0.6,<0.7",
+    "mypy>=1.11,<2",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+ignore_missing_imports = true
+warn_unused_ignores = false

@@ -1,0 +1,22 @@
+# PriceCheck — apenas a API roda em container (Supabase é Cloud, gerenciado).
+# Preencha backend/.env a partir de .env.example antes de subir.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pricecheck-api:latest
+    container_name: pricecheck-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${PORT:-3001}:3001"
+    environment:
+      PORT: 3001
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

@@ -1,0 +1,225 @@
+
+
+
+
+
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta http-equiv="Content-Type" content="text/html; charset=ISO-8859-1">
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0"/>
+        <title>Busca Preço AM</title>
+        
+        <link href="/resources/icon/favicon.ico;jsessionid=03DACFB2C220542632CE95B9CDD28FD8" rel="icon">
+        <link href="/resources/icon/favicon-32x32.ico;jsessionid=03DACFB2C220542632CE95B9CDD28FD8" rel="shortcut icon">
+        
+        <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons"/>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto" type="text/css">
+        <link rel='stylesheet' href="/resources/css/app.css;jsessionid=03DACFB2C220542632CE95B9CDD28FD8">
+        <link rel='stylesheet' href="/resources/css/materialdesignicons.min.css;jsessionid=03DACFB2C220542632CE95B9CDD28FD8">
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/materialize/0.100.1/css/materialize.min.css">
+        <link rel="stylesheet" href="//cdn.jsdelivr.net/chartist.js/latest/chartist.min.css">
+        <script src="/webjars/jquery/1.11.1/jquery.min.js;jsessionid=03DACFB2C220542632CE95B9CDD28FD8"></script>
+        <script src="https://www.google.com/recaptcha/api.js?hl=pt_BR&data-type=none"></script>
+		<script type="text/javascript">
+var RecaptchaOptions = {
+lang : 'fr'
+};
+
+</script>
+
+    </head>
+
+    <body>
+        
+
+
+
+
+
+
+
+
+
+
+
+
+
+<header>
+    
+        <!--  div class="cyan lighten-5 nav-wrapper">
+        	<div class="offset">
+        		&nbsp;<a class="brand-logo" href="/home"><img src="http://www.sefaz.am.gov.br/images/marca-governo.png" height="31px">        		
+                </a>
+              </div>
+        </div-->
+    
+    <nav>
+        <div class="indigo darken-4 nav-wrapper">
+        	<div class="row"><div style="height: 5px">&nbsp;</div>
+        		<div class="col s10">
+        		<a class="brand-logo" href="/home"><img src="/resources/img/logo.png">        		
+                </a>
+                </div>
+                <div class="col s2">
+                &nbsp;<a class="brand-logo  logomobile" href="http://www.sefaz.am.gov.br"><img src="/resources/img/marca-governo.png" height="50px"></a>
+                </div>
+              </div>
+        </div>
+    </nav>
+<!--    <nav>
+        <div class="grey nav-wrapper">
+            <form>
+                <div class="input-field">
+                    <input id="search" type="search" required>
+                    <label class="label-icon" for="search"><i class="material-icons">search</i></label>
+                    <i class="material-icons">close</i>
+                </div>
+            </form>
+        </div>
+    </nav>-->
+    
+
+</header>
+
+        <main class="">
+
+            
+
+
+
+
+
+
+<script async defer
+        src="https://maps.googleapis.com/maps/api/js?key=AIzaSyB5EXE7wgYbukW-W7ziyeff-dRZKQPN9jg&callback=initMap">
+</script> 
+
+<script type="text/javascript">
+    function success(position) {
+       // alert('lat:'+position.coords.latitude+'; lng:'+position.coords.longitude);
+        $('input[name="latitude"]').val(position.coords.latitude);
+        $('input[name="longitude"]').val(position.coords.longitude);
+    }    
+    function error(msg) {
+        console.log(arguments);
+	//alert(msg);
+  var s = document.querySelector('#status');
+  //alert(s);
+  s.innerHTML = typeof msg == 'string' ? msg : "failed";
+  s.className = 'fail';
+
+  // console.log(arguments);
+}
+    
+    function initMap() {
+       // alert('iniciando o mapa');
+       if (navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(success, error);
+} else {
+  error('not supported');
+}
+        //navigator.geolocation.getCurrentPosition(success, error);
+    }
+</script>
+<div class="container center-align">
+    <div class="section">
+    	      <img class="responsive-img" src="/resources/img/logo-q.png"><br>
+    	      <img class="responsive-img" src="/resources/img/economizar.png">
+    </div>
+
+    <form method="post" action="item/grupo/p/1" >
+        <div class="row">
+            <div class="input-field col s12 center-align">
+                <i class="material-icons prefix">search</i>
+                <input id="descricaoProd" name="descricaoProd" class="validate" type="text" value=""/>
+                 <input id="latitude" name="latitude" type="hidden" value=""/>
+                 <input id="longitude" name="longitude" type="hidden" value=""/>
+       
+                <label for="descricaoProd">Digite o produto que deseja procurar</label>
+            </div>
+            
+        </div>
+   		<div class="row">
+   			<div class="col m4"></div>
+   			<div class="col m8">
+   			<div class="section center-align"><div class="g-recaptcha" data-sitekey="6Lc_BiITAAAAAHLKDifcu0SC-QOFbkkbGcDxmJKO" data-type="none"></div>
+   			</div>
+   		</div>
+   		<div class="row">
+   		<button class="green darken-3 btn waves-effect waves-light" type="submit" name="action">Pesquisar</button>
+   		</div>
+    
+    </div>
+    <div class="sector">
+    
+   
+    </div>
+   </form>
+</div>
+                
+
+        </main>
+
+
+        
+
+
+<footer class="indigo darken-4 page-footer">
+    <div class="indigo darken-4">
+    	<div class="row">
+           <div class="col s6 left-align">
+            <span class="footermobile">© 2017 - Governo do Estado do Amazonas</span><br/>
+            <a href="/sobre" class="footermobile white-text">Sobre</a>
+        </div>
+        
+        <div class="col s6 right-align">
+        <a href="https://nfamazonense.sefaz.am.gov.br/"><img class="responsive-img" src="/resources/img/NFa2.png"></a>
+         
+        </div>
+        </div>
+    </div>
+</footer>
+        <!-- Compiled and minified JavaScript -->
+
+        
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/materialize/0.100.1/js/materialize.min.js"></script>
+
+        <script type="text/javascript">
+            $(document).ready(function () {
+
+                $('.dropdown-button').dropdown({
+                    inDuration: 300,
+                    outDuration: 225,
+                    constrainWidth: false, // Does not change width of dropdown to that of the activator
+                    hover: true, // Activate on hover
+                    gutter: 0, // Spacing from edge
+                    belowOrigin: true, // Displays dropdown below the button
+                    alignment: 'left', // Displays dropdown with edge aligned to the left of button
+                    stopPropagation: false // Stops event propagation
+                });
+
+                if ('' !== null) {
+                    var $toastContent = '';
+                    Materialize.toast($toastContent, 4000);
+                }
+
+                if ('' !== null) {
+                    var $toastContent = '';
+                    Materialize.toast($toastContent, 4000);
+                }
+            });
+
+        </script>
+    </body>
+</html>
+<script type="text/javascript">
+  (function(i,s,o,g,r,a,m){i['GoogleAnalyticsObject']=r;i[r]=i[r]||function(){
+  (i[r].q=i[r].q||[]).push(arguments)},i[r].l=1*new Date();a=s.createElement(o),
+  m=s.getElementsByTagName(o)[0];a.async=1;a.src=g;m.parentNode.insertBefore(a,m)
+  })(window,document,'script','https://www.google-analytics.com/analytics.js','ga');
+
+  ga('create', 'UA-105695348-1', 'auto');
+  ga('send', 'pageview');
+
+</script>

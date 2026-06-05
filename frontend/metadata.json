@@ -1,0 +1,10 @@
+{
+  "name": "PriceCheck",
+  "description": "Smart Grocery Assistant with price comparison, historical trends, price predictions, scanner simulation, crowdsourced community map, and list savings tracker.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

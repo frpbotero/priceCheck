@@ -1,0 +1,43 @@
+# price-monitor — API (FastAPI + scheduler in-process) + Postgres.
+# Copie .env.example para .env antes de subir.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: price-monitor-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: price
+      POSTGRES_PASSWORD: price
+      POSTGRES_DB: pricemonitor
+    ports:
+      - "5432:5432"
+    volumes:
+      - price_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U price -d pricemonitor"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: price-monitor-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://price:price@db:5432/pricemonitor
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Aplica migrations e sobe a API (scheduler roda no mesmo processo via APScheduler).
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn src.main:app --host 0.0.0.0 --port 8000"
+
+volumes:
+  price_db:
