@@ -21,6 +21,9 @@ interface ErrorBody {
 async function authHeader(): Promise<Record<string, string>> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
+  if (!token) {
+    console.warn('[apiClient] No auth token found — user may need to sign in again.');
+  }
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 

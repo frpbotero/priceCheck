@@ -1,0 +1,6 @@
+[      24ms] [WARNING] [supabase] VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY ausentes — auth desabilitada. @ http://localhost:3000/assets/index-DGzd5r5o.js:374
+[      25ms] Error: supabaseUrl is required.
+    at FC (http://localhost:3000/assets/index-DGzd5r5o.js:375:50757)
+    at new QC (http://localhost:3000/assets/index-DGzd5r5o.js:375:51127)
+    at WC (http://localhost:3000/assets/index-DGzd5r5o.js:375:54654)
+    at http://localhost:3000/assets/index-DGzd5r5o.js:375:55252

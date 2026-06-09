@@ -15,10 +15,17 @@ function toQueryString(query?: ProductQuery): string {
   return qs ? `?${qs}` : '';
 }
 
+export interface StoreDeal {
+  storeName: string;
+  price: number;
+}
+
 export const productsService = {
   list: (query?: ProductQuery) =>
     api.get<Product[]>(`/products${toQueryString(query)}`),
   getById: (id: string) => api.get<Product>(`/products/${id}`),
   getByBarcode: (code: string) =>
     api.get<Product>(`/products/barcode/${encodeURIComponent(code)}`),
+  getDeals: (id: string) =>
+    api.get<StoreDeal[]>(`/products/${id}/deals`),
 };

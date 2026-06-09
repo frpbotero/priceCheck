@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Product } from '../types';
-import { INITIAL_PRODUCTS, IMAGES } from '../data';
-import { Search, Scan, Camera, ChevronRight, PlusCircle, RotateCcw, AlertCircle, Sparkles, SlidersHorizontal, Check } from 'lucide-react';
+import { Search, Scan, ChevronRight, PlusCircle, RotateCcw, AlertCircle, Sparkles, SlidersHorizontal, Check } from 'lucide-react';
+import { productsService } from '../services/products.service';
+import { ApiError } from '../lib/apiClient';
+import { getCategoryStyle } from '../lib/categoryIcons';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface HomeTabProps {
@@ -11,101 +13,97 @@ interface HomeTabProps {
 }
 
 export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: HomeTabProps) {
-  const [searchQuery, setSearchQuery] = useState('Whole Milk');
+  const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState<string | null>(null);
-  const [showFilters, setShowFilters] = useState(false);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(false);
+  const [productsError, setProductsError] = useState<string | null>(null);
   const [justAdded, setJustAdded] = useState<string | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
 
-  // Trigger brief visual item success added banner
   const triggerAddedFeedback = (name: string) => {
     setJustAdded(name);
     setTimeout(() => setJustAdded(null), 2500);
   };
 
-  const filteredProducts = INITIAL_PRODUCTS.filter((product) => {
-    const matchesQuery =
-      product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.brand.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.category.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = filterCategory ? product.category === filterCategory : true;
-    return matchesQuery && matchesCategory;
-  });
-
-  const categories = Array.from(new Set(INITIAL_PRODUCTS.map((p) => p.category)));
-
-  // Today's Best Deals items (matching Screen 8)
-  const bestDeals = [
-    {
-      id: 'prod_m1',
-      name: 'Organic Whole Milk',
-      size: '1 Gallon',
-      currentPrice: 3.49,
-      strikePrice: 4.10,
-      discount: '-15%',
-      img: IMAGES.organicWholeMilkCarton,
-      productRef: 'Organic Whole Milk'
-    },
-    {
-      id: 'prod_r5',
-      name: 'Premium Jasmine Rice',
-      size: '5 lbs',
-      currentPrice: 8.20,
-      strikePrice: 10.50,
-      discount: '-22%',
-      img: IMAGES.jasmineRiceBurlap,
-      productRef: 'Premium Basmati Rice'
-    },
-    {
-      id: 'prod_c12',
-      name: 'Arabica Whole Bean',
-      size: '12 oz',
-      currentPrice: 12.99,
-      strikePrice: 14.45,
-      discount: '-10%',
-      img: IMAGES.arabicaCoffee,
-      productRef: 'Premium Arabica Coffee'
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      setProducts([]);
+      return;
     }
+    let cancelled = false;
+    setLoadingProducts(true);
+    setProductsError(null);
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await productsService.list({ search: searchQuery.trim(), category: filterCategory ?? undefined });
+        if (!cancelled) setProducts(result);
+      } catch (error) {
+        if (!cancelled) {
+          setProducts([]);
+          setProductsError(error instanceof ApiError ? error.message : 'Não foi possível carregar os produtos.');
+        }
+      } finally {
+        if (!cancelled) setLoadingProducts(false);
+      }
+    }, 300);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [searchQuery, filterCategory]);
+
+  const filteredProducts = products;
+  const categories = Array.from(new Set(products.map((p) => p.category)));
+
+  // Best deals guia — mostram ofertas conhecidas do catálogo SEFAZ
+  const bestDeals = [
+    { id: 'bd_1', name: 'Leite Integral', size: '1 Litro', currentPrice: 3.49, strikePrice: 4.10, discount: '-15%', category: 'Frios e Laticínios', productRef: 'Leite Integral' },
+    { id: 'bd_2', name: 'Arroz Branco', size: '5kg', currentPrice: 18.20, strikePrice: 22.50, discount: '-19%', category: 'Grãos e Cereais', productRef: 'Arroz branco' },
+    { id: 'bd_3', name: 'Café Moído', size: '250g', currentPrice: 12.99, strikePrice: 14.45, discount: '-10%', category: 'Matinais e Café', productRef: 'Café moído' },
   ];
 
-  // Frequently purchased items (matching Screen 8)
   const frequentlyPurchased = [
     {
       id: 'freq_1',
-      name: 'Farm Eggs',
-      size: '12 Count • Large',
-      price: 4.25,
+      name: 'Ovos Caipiras',
+      size: '12 unidades • Grade A',
+      price: 12.90,
       icon: '🥚',
       color: 'bg-amber-50 text-amber-600 border-amber-200'
     },
     {
       id: 'freq_2',
-      name: 'Avocados',
-      size: '3 Pack • Ripe',
-      price: 5.50,
-      icon: '🥑',
-      color: 'bg-green-50 text-emerald-600 border-green-200'
+      name: 'Banana Prata',
+      size: '1 kg • Madura',
+      price: 4.99,
+      icon: '🍌',
+      color: 'bg-yellow-50 text-yellow-600 border-yellow-200'
     }
   ];
 
-  const recentSearches = ['Gluten-free pasta', 'Laundry detergent eco', 'Whole Milk'];
+  const recentSearches = ['Feijão carioca', 'Detergente líquido', 'Leite integral'];
 
-  const clickDeal = (refName: string) => {
-    const matched = INITIAL_PRODUCTS.find(p => p.name.toLowerCase().includes(refName.toLowerCase()));
-    if (matched) {
-      onSelectProduct(matched);
+  const clickDeal = async (refName: string) => {
+    try {
+      const results = await productsService.list({ search: refName });
+      if (results.length > 0) {
+        onSelectProduct(results[0]);
+        return;
+      }
+    } catch {
+      // fall through to search
     }
+    setSearchQuery(refName);
   };
 
   return (
     <div className="w-full max-w-md mx-auto pt-4 pb-28">
       {/* Search Input Box */}
-      <section className="px-5 mb-5 sticky top-[64px] bg-background z-30 transition-all py-2">
+      <section className="px-5 mb-5 py-2">
         <div className="relative group shadow-sm bg-surface-container-lowest dark:bg-surface-container-low rounded-xl border border-outline-variant/40 transition-all overflow-hidden flex items-center">
           <Search className="text-slate-400 dark:text-slate-500 absolute left-4 w-5 h-5" />
           <input
             type="text"
             className="w-full h-[54px] pl-12 pr-12 bg-transparent text-slate-800 dark:text-slate-100 font-medium text-base outline-none focus:ring-0 placeholder:text-slate-400 dark:placeholder:text-slate-500"
-            placeholder="Search rice, milk, coffee, foods..."
+            placeholder="Busque arroz, leite, café..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -141,7 +139,7 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
                   : 'bg-surface-container-lowest dark:bg-surface-container-low text-slate-600 dark:text-slate-400 border border-outline-variant/30'
               }`}
             >
-              All Categories
+              Todas as Categorias
             </button>
             {categories.map((cat) => (
               <button
@@ -170,25 +168,25 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
             className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-primary-container text-on-primary-container text-xs font-bold py-3 px-5 rounded-full flex items-center gap-2 shadow-lg border border-outline-variant/30"
           >
             <Check size={14} className="bg-white/20 p-0.5 rounded-full" />
-            Added &quot;{justAdded}&quot; to active shopping list!
+            &quot;{justAdded}&quot; adicionado à lista!
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* RENDER results if user query is not empty */}
       {searchQuery ? (
-        <section className="mt-2">
+        <section className="mt-2 px-5">
           {/* Header count label */}
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-semibold text-lg text-slate-700 dark:text-slate-200">
-              {filteredProducts.length} {filteredProducts.length === 1 ? 'result' : 'results'} for &apos;{searchQuery}&apos;
+              {filteredProducts.length} {filteredProducts.length === 1 ? 'resultado' : 'resultados'} para &apos;{searchQuery}&apos;
             </h2>
             <button
               onClick={() => setShowFilters(!showFilters)}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-outline-variant/30 hover:bg-surface-container-low text-slate-600 dark:text-slate-300 font-bold text-xs"
             >
               <SlidersHorizontal size={14} className="text-slate-500" />
-              <span>Filter</span>
+              <span>Filtrar</span>
             </button>
           </div>
 
@@ -197,7 +195,7 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
             {filteredProducts.length > 0 ? (
               filteredProducts.map((product) => {
                 const isDecreasing = product.percentVsLastMonth?.startsWith('-');
-                const isStable = product.percentVsLastMonth === 'Stable';
+                const isStable = product.percentVsLastMonth === 'Stable' || product.percentVsLastMonth === 'Estável';
                 const pillBg = isDecreasing
                   ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/45 dark:text-emerald-400'
                   : isStable
@@ -210,14 +208,11 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
                     onClick={() => onSelectProduct(product)}
                     className="bg-surface-container-lowest dark:bg-surface-container-low rounded-2xl shadow-[0px_4px_12px_rgba(0,0,0,0.03)] overflow-hidden border border-outline-variant/20 hover:border-secondary-container/40 dark:hover:border-primary-container/40 hover:shadow-md transition-all duration-200 flex cursor-pointer group"
                   >
-                    {/* Img background container */}
-                    <div className="w-28 h-28 flex-shrink-0 bg-slate-50 dark:bg-slate-900/50 p-2 flex items-center justify-center border-r border-outline-variant/10">
-                      <img
-                        src={product.imageUrl}
-                        alt={product.name}
-                        referrerPolicy="no-referrer"
-                        className="max-h-full max-w-full object-contain mix-blend-multiply dark:mix-blend-normal group-hover:scale-105 transition-transform duration-200"
-                      />
+                    {/* Category icon */}
+                    <div className="w-28 h-28 flex-shrink-0 border-r border-outline-variant/10 flex items-center justify-center">
+                      {(() => { const { emoji, bg } = getCategoryStyle(product.category); return (
+                        <div className={`w-16 h-16 rounded-2xl ${bg} flex items-center justify-center text-4xl group-hover:scale-105 transition-transform duration-200 select-none`}>{emoji}</div>
+                      ); })()}
                     </div>
 
                     {/* Metadata right */}
@@ -228,7 +223,7 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
                             {product.name}
                           </h3>
                           <div className={`px-2 py-0.5 rounded-full font-bold text-[10px] whitespace-nowrap flex items-center gap-0.5 ${pillBg}`}>
-                            {product.percentVsLastMonth}
+                            {product.percentVsLastMonth === 'Stable' ? 'Estável' : product.percentVsLastMonth}
                           </div>
                         </div>
                         <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 font-semibold">{product.brand} • {product.size}</p>
@@ -237,8 +232,8 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
                       {/* Sparkline trend charts (Render Screen 5 colored bar columns) */}
                       <div className="flex items-end justify-between mt-3">
                         <div>
-                          <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 block uppercase tracking-wider">Avg Price</span>
-                          <span className="font-bold text-lg text-primary dark:text-inverse-primary">${product.currentPrice.toFixed(2)}</span>
+                          <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 block uppercase tracking-wider">Preço Médio</span>
+                          <span className="font-bold text-lg text-primary dark:text-inverse-primary">R${product.currentPrice.toFixed(2)}</span>
                         </div>
 
                         {/* Sparkline graph */}
@@ -288,14 +283,14 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
             ) : (
               <div className="text-center py-10 bg-surface-container-lowest dark:bg-surface-container-low rounded-2xl p-6 border border-dashed border-outline-variant/50">
                 <AlertCircle size={28} className="text-slate-400 mx-auto mb-2" />
-                <p className="font-bold text-slate-700 dark:text-slate-350">No products found</p>
-                <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Try another search keyword, like &quot;Rice&quot;, &quot;Milk&quot; or &quot;Coffee&quot;.</p>
+                <p className="font-bold text-slate-700 dark:text-slate-350">Nenhum produto encontrado</p>
+                <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Tente outra palavra-chave, como &quot;Arroz&quot;, &quot;Leite&quot; ou &quot;Café&quot;.</p>
                 <button
-                  onClick={() => setSearchQuery('Whole Milk')}
+                  onClick={() => setSearchQuery('Leite integral')}
                   className="mt-3 text-xs text-primary dark:text-inverse-primary hover:underline font-bold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <RotateCcw size={12} />
-                  Reset to Whole Milk
+                  Buscar Leite integral
                 </button>
               </div>
             )}
@@ -312,14 +307,14 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
                 className="flex items-center justify-center gap-2 bg-secondary-container/20 dark:bg-on-secondary-container/20 text-on-secondary-container dark:text-secondary-fixed py-4 rounded-xl border border-dashed border-secondary-container shadow-sm active:scale-95 transition-all text-xs font-bold leading-none cursor-pointer hover:bg-secondary-container/30"
               >
                 <Scan size={18} className="text-primary dark:text-inverse-primary" />
-                <span>Scan Barcode</span>
+                <span>Escanear Código</span>
               </button>
               <button
                 onClick={onGoToScan}
                 className="flex items-center justify-center gap-2 bg-secondary-container/20 dark:bg-on-secondary-container/20 text-on-secondary-container dark:text-secondary-fixed py-4 rounded-xl border border-dashed border-secondary-container shadow-sm active:scale-95 transition-all text-xs font-bold leading-none cursor-pointer hover:bg-secondary-container/30"
               >
-                <Camera size={18} className="text-primary dark:text-inverse-primary" />
-                <span>Take Photo</span>
+                <Scan size={18} className="text-primary dark:text-inverse-primary" />
+                <span>Tirar Foto</span>
               </button>
             </div>
           </section>
@@ -329,13 +324,13 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
             <div className="flex items-center justify-between px-5">
               <div className="flex items-center gap-1.5">
                 <Sparkles size={16} className="text-amber-500 fill-amber-500" />
-                <h2 className="font-bold text-lg text-slate-800 dark:text-slate-100">Today&apos;s Best Deals</h2>
+                <h2 className="font-bold text-lg text-slate-800 dark:text-slate-100">Melhores Ofertas do Dia</h2>
               </div>
               <button
-                onClick={() => setSearchQuery('Milk')}
+                onClick={() => setSearchQuery('Leite')}
                 className="text-xs text-primary dark:text-inverse-primary font-bold tracking-tight hover:underline cursor-pointer"
               >
-                View All
+                Ver Todos
               </button>
             </div>
 
@@ -346,14 +341,11 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
                   onClick={() => clickDeal(deal.productRef)}
                   className="min-w-[160px] w-[160px] bg-surface-container-lowest dark:bg-surface-container-low rounded-2xl shadow-[0px_4px_12px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col border border-outline-variant/20 hover:border-primary-container transition-all cursor-pointer group"
                 >
-                  <div className="relative h-28 w-full bg-slate-50 dark:bg-slate-900/30 p-2 flex items-center justify-center">
-                    <img
-                      className="w-auto max-h-full object-contain mix-blend-multiply dark:mix-blend-normal group-hover:scale-105 transition-transform duration-200"
-                      src={deal.img}
-                      alt={deal.name}
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="absolute top-2 right-2 bg-emerald-500 text-white dark:bg-emerald-600 px-2 py-0.5 rounded-full font-bold text-[9px] tracking-tight">
+                  <div className="relative h-28 w-full flex items-center justify-center">
+                    {(() => { const { emoji, bg } = getCategoryStyle((deal as any).category ?? ''); return (
+                      <div className={`w-16 h-16 rounded-2xl ${bg} flex items-center justify-center text-4xl group-hover:scale-105 transition-transform duration-200`}>{emoji}</div>
+                    ); })()}
+                    <div className="absolute top-2 right-2 bg-emerald-500 text-white px-2 py-0.5 rounded-full font-bold text-[9px] tracking-tight">
                       {deal.discount}
                     </div>
                   </div>
@@ -361,8 +353,8 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
                     <p className="font-semibold text-xs text-slate-700 dark:text-slate-200 truncate">{deal.name}</p>
                     <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 mt-0.5">{deal.size}</p>
                     <div className="mt-2 pt-1 border-t border-outline-variant/20 flex items-baseline gap-1.5">
-                      <span className="font-bold text-sm text-primary dark:text-inverse-primary">${deal.currentPrice.toFixed(2)}</span>
-                      <span className="text-[10px] text-slate-400 line-through">${deal.strikePrice.toFixed(2)}</span>
+                      <span className="font-bold text-sm text-primary dark:text-inverse-primary">R${deal.currentPrice.toFixed(2)}</span>
+                      <span className="text-[10px] text-slate-400 line-through">R${deal.strikePrice.toFixed(2)}</span>
                     </div>
                   </div>
                 </div>
@@ -372,7 +364,7 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
 
           {/* Frequently Purchased */}
           <section className="px-5 space-y-3">
-            <h2 className="font-bold text-base text-slate-800 dark:text-slate-100">Frequently Purchased</h2>
+            <h2 className="font-bold text-base text-slate-800 dark:text-slate-100">Comprados Frequentemente</h2>
             <div className="grid grid-cols-2 gap-4">
               {frequentlyPurchased.map((item) => (
                 <div
@@ -389,14 +381,15 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
                         onAddToList({
                           name: item.name,
                           size: item.size,
-                          category: item.id === 'freq_1' ? 'Dairy' : 'Produce',
+                          category: item.id === 'freq_1' ? 'Frios e Laticínios' : 'Hortifruti',
+
                           price: item.price,
-                          imageUrl: item.id === 'freq_1' ? IMAGES.organicWholeMilkCarton : IMAGES.staplePackKitchen,
+                          imageUrl: '',
                         });
                         triggerAddedFeedback(item.name);
                       }}
                       className="p-1 text-slate-400 hover:text-primary dark:hover:text-inverse-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full cursor-pointer transition-colors"
-                      title="Add to Shopping List"
+                      title="Adicionar à lista"
                     >
                       <PlusCircle size={20} />
                     </button>
@@ -408,7 +401,7 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
                   </div>
 
                   <div className="flex justify-between items-center mt-3 pt-2 border-t border-outline-variant/10">
-                    <span className="font-bold text-xs text-primary dark:text-inverse-primary">${item.price.toFixed(2)}</span>
+                    <span className="font-bold text-xs text-primary dark:text-inverse-primary">R${item.price.toFixed(2)}</span>
                     <span className="text-[9px] text-primary dark:text-inverse-primary font-bold uppercase tracking-wider bg-secondary-container/20 dark:bg-on-secondary-container/20 px-1.5 py-0.5 rounded-full">Popular</span>
                   </div>
                 </div>
@@ -418,7 +411,7 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
 
           {/* Recent Searches */}
           <section className="px-5 space-y-3">
-            <h2 className="font-bold text-base text-slate-800 dark:text-slate-100">Recent Searches</h2>
+            <h2 className="font-bold text-base text-slate-800 dark:text-slate-100">Buscas Recentes</h2>
             <div className="space-y-2">
               {recentSearches.map((term, idx) => (
                 <div

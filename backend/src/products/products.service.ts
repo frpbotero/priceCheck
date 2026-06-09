@@ -19,7 +19,18 @@ export class ProductsService {
       builder = builder.eq('category', query.category);
     }
     if (query.search) {
-      builder = builder.ilike('name', `%${query.search}%`);
+      const raw = query.search;
+      const stripped = raw
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .normalize('NFC');
+      if (stripped === raw) {
+        builder = builder.ilike('name', `%${raw}%`);
+      } else {
+        builder = builder.or(
+          `name.ilike.%${raw}%,name.ilike.%${stripped}%`,
+        );
+      }
     }
     const { data, error } = await builder.order('name');
     if (error) {
@@ -38,6 +49,21 @@ export class ProductsService {
     const row = await this.fetchRow('barcode', code);
     const [product] = await this.assemble([row]);
     return product;
+  }
+
+  async findDeals(id: string): Promise<{ storeName: string; price: number }[]> {
+    const client = this.supabase.getAdminClient();
+    const { data, error } = await client
+      .from('deals')
+      .select('price, stores(name)')
+      .eq('product_id', id)
+      .order('price', { ascending: true })
+      .limit(10);
+    if (error) throw new BadGatewayException('Upstream Supabase error');
+    return (data ?? []).map((d: any) => ({
+      storeName: (Array.isArray(d.stores) ? d.stores[0] : d.stores)?.name ?? 'Desconhecida',
+      price: d.price,
+    }));
   }
 
   private async fetchRow(

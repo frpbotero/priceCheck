@@ -1,0 +1,94 @@
+# PriceCheck — stack completa.
+#
+# Pré-requisitos:
+#   1. Copie .env.example para .env e preencha as variáveis.
+#   2. Copie backend/.env.example para backend/.env.
+#   3. Copie price-monitor/.env.example para price-monitor/.env.
+#
+# Iniciar:  docker compose up --build
+# Parar:    docker compose down
+# Limpar:   docker compose down -v   (apaga o volume do Postgres)
+
+services:
+
+  # ── Frontend React (Vite → nginx) ────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3001}
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
+    image: pricecheck-frontend:latest
+    container_name: pricecheck-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # ── Backend NestJS ────────────────────────────────────────────────────────
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: pricecheck-api:latest
+    container_name: pricecheck-api
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ── Price Monitor (FastAPI + APScheduler) ────────────────────────────────
+  price-monitor:
+    build:
+      context: ./price-monitor
+      dockerfile: Dockerfile
+    image: price-monitor-api:latest
+    container_name: price-monitor-api
+    restart: unless-stopped
+    env_file:
+      - ./price-monitor/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://price:price@price-db:5432/pricemonitor
+    ports:
+      - "8000:8000"
+    depends_on:
+      price-db:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn src.main:app --host 0.0.0.0 --port 8000"
+
+  # ── Postgres (price-monitor) ─────────────────────────────────────────────
+  price-db:
+    image: postgres:16-alpine
+    container_name: price-monitor-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: price
+      POSTGRES_PASSWORD: price
+      POSTGRES_DB: pricemonitor
+    ports:
+      - "5432:5432"
+    volumes:
+      - price_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U price -d pricemonitor"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  price_db:

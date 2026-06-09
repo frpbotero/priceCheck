@@ -1,0 +1,24 @@
+- main [ref=e3]:
+  - generic [ref=e4]:
+    - generic [ref=e5]:
+      - img [ref=e7]
+      - heading "PriceCheck" [level=1] [ref=e13]
+      - paragraph [ref=e14]: Sign in to sync your lists, savings, and price alerts.
+    - generic [ref=e15]:
+      - generic [ref=e16]:
+        - button "Sign in" [ref=e17]
+        - button "Create account" [ref=e18]
+      - generic [ref=e19]:
+        - text: Email
+        - generic [ref=e20]:
+          - img [ref=e21]
+          - textbox "Email" [ref=e24]:
+            - /placeholder: you@example.com
+      - generic [ref=e25]:
+        - text: Password
+        - generic [ref=e26]:
+          - img [ref=e27]
+          - textbox "Password" [ref=e31]:
+            - /placeholder: At least 6 characters
+      - paragraph [ref=e32]: "Supabase auth is not configured. Fill `frontend/.env` from `.env.example`."
+      - button "Sign in" [ref=e33]

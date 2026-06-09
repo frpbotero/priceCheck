@@ -1,464 +1,403 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { IMAGES, INITIAL_PRODUCTS } from '../data';
+import { useEffect, useState, useRef, useCallback, type ChangeEvent } from 'react';
 import { Product } from '../types';
-import { 
-  Sparkles, 
-  Scan, 
-  HelpCircle, 
-  Eye, 
-  RefreshCw, 
-  Zap, 
-  Check, 
-  Camera, 
-  Upload, 
-  Info, 
-  Volume2, 
-  VolumeX, 
-  AlertCircle,
-  X,
-  ChevronDown,
-  ChevronUp
+import {
+  Scan, RefreshCw, Check, Upload,
+  Volume2, VolumeX, AlertCircle, X, PackageSearch,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { productsService } from '../services/products.service';
+import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser';
+import { NotFoundException } from '@zxing/library';
 
 interface ScanTabProps {
   onScanCompleted: (product: Product) => void;
 }
 
-// Custom CSS simulated barcode rendering for realistic visuals
-function CSSBarcode({ code }: { code: string }) {
-  // Generate pseudo-deterministic alternating stripes
-  const stripes = code.split('').map((char, index) => {
-    const val = parseInt(char, 10) || 3;
-    const isBlack = (index + val) % 2 === 0;
-    const width = (val % 3) + 1; // 1px to 3px
-    return { isBlack, width };
-  });
-
-  return (
-    <div className="flex bg-white px-2 py-1 rounded border border-outline-variant/30 items-stretch h-6 w-20 justify-center select-none shadow-xs">
-      {stripes.map((stripe, idx) => (
-        <div
-          key={idx}
-          className={stripe.isBlack ? 'bg-slate-950' : 'bg-transparent'}
-          style={{ width: `${stripe.width}px` }}
-        />
-      ))}
-    </div>
-  );
-}
+type ScanState =
+  | { phase: 'idle' }
+  | { phase: 'checking'; code: string }
+  | { phase: 'found'; product: Product }
+  | { phase: 'not_found'; code: string }
+  | { phase: 'error'; message: string };
 
 export default function ScanTab({ onScanCompleted }: ScanTabProps) {
-  // Scanning state managers
-  const [stream, setStream] = useState<MediaStream | null>(null);
-  const [cameraActive, setCameraActive] = useState<boolean>(true);
+  const [scanState, setScanState] = useState<ScanState>({ phase: 'idle' });
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [scanningActive, setScanningActive] = useState<boolean>(true);
-  const [matchingProduct, setMatchingProduct] = useState<Product | null>(null);
-  const [recognizedRaw, setRecognizedRaw] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [stream, setStream] = useState<MediaStream | null>(null);
 
-  // Stagger step representation (-1: idle or looking, 0: Db Checking, 1: Pricing Comp, 2: Loading History, 3: Success!)
-  const [scanStep, setScanStep] = useState<number>(-1);
-  const [flashActive, setFlashActive] = useState<boolean>(false);
-  const [zoomLevel, setZoomLevel] = useState<number>(1);
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
-  const [simulatorExpanded, setSimulatorExpanded] = useState<boolean>(true);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const zxingControlsRef = useRef<IScannerControls | null>(null);
+  const nativeLoopRef = useRef(true);
+  const processingRef = useRef(false);
 
-  // DOM Refs
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Web Audio synthesizer beep
-  const playBeep = () => {
+  const playBeep = useCallback(() => {
     if (!soundEnabled) return;
     try {
-      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioContextClass) return;
-      const audioCtx = new AudioContextClass();
-      const oscillator = audioCtx.createOscillator();
-      const gainNode = audioCtx.createGain();
-      
-      oscillator.connect(gainNode);
-      gainNode.connect(audioCtx.destination);
-      
-      oscillator.type = 'sine';
-      oscillator.frequency.setValueAtTime(1400, audioCtx.currentTime); // High pitch scan chirp
-      gainNode.gain.setValueAtTime(0.08, audioCtx.currentTime);
-      
-      oscillator.start();
-      oscillator.stop(audioCtx.currentTime + 0.12);
-    } catch (err) {
-      console.warn('Browser sound context blocked/muted:', err);
-    }
-  };
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1400, ctx.currentTime);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.12);
+    } catch (_) {}
+  }, [soundEnabled]);
 
-  // Start real webcam stream
+  const handleCode = useCallback(async (code: string) => {
+    if (processingRef.current) return;
+    processingRef.current = true;
+    nativeLoopRef.current = false;
+
+    // Stop ZXing stream if active
+    if (zxingControlsRef.current) {
+      try { zxingControlsRef.current.stop(); } catch (_) {}
+    }
+
+    setScanState({ phase: 'checking', code });
+
+    try {
+      const product = await productsService.getByBarcode(code);
+      playBeep();
+      setScanState({ phase: 'found', product });
+      // Navigate to product after a short delay
+      setTimeout(() => onScanCompleted(product), 1200);
+    } catch (err: any) {
+      if (err?.status === 404 || err?.message?.includes('404') || err?.message?.includes('not found')) {
+        setScanState({ phase: 'not_found', code });
+      } else {
+        setScanState({ phase: 'error', message: 'Erro ao consultar o banco de dados.' });
+      }
+    }
+  }, [playBeep, onScanCompleted]);
+
+  const resetScanner = useCallback(() => {
+    processingRef.current = false;
+    nativeLoopRef.current = true;
+    setScanState({ phase: 'idle' });
+  }, []);
+
+  // Start camera
   useEffect(() => {
     let localStream: MediaStream | null = null;
 
     async function startCamera() {
-      if (!cameraActive) return;
       try {
-        const constraints = {
-          video: {
-            facingMode: 'environment', // Request back camera on smartphones
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          }
-        };
-        const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        const mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
         localStream = mediaStream;
         setStream(mediaStream);
-        if (videoRef.current) {
-          videoRef.current.srcObject = mediaStream;
-        }
         setCameraError(null);
+        if (videoRef.current) videoRef.current.srcObject = mediaStream;
       } catch (err: any) {
-        console.warn('Camera request blocked or unsupported: ', err);
         setCameraError(
-          err.name === 'NotAllowedError' 
-            ? 'Camera permission denied. Use file upload or the simulator below.' 
-            : 'Camera hardware is busy or unsupported.'
+          err.name === 'NotAllowedError'
+            ? 'Permissão de câmera negada. Toque no cadeado na barra do navegador para permitir.'
+            : 'Câmera não disponível neste dispositivo.',
         );
-        setStream(null);
       }
     }
 
     startCamera();
-
-    // Cleanup resources on exit
     return () => {
-      if (localStream) {
-        localStream.getTracks().forEach(track => track.stop());
-      }
+      localStream?.getTracks().forEach((t) => t.stop());
     };
-  }, [cameraActive]);
+  }, []);
 
-  // Handle native BarcodeDetector API loop
+  // BarcodeDetector (Chrome/Android native — fastest path)
   useEffect(() => {
-    if (!stream || !cameraActive || !scanningActive) return;
+    if (!stream || !('BarcodeDetector' in window)) return;
 
-    const HasBarcodeDetector = 'BarcodeDetector' in window;
-    if (!HasBarcodeDetector) {
-      console.log('BarcodeDetector API is unsupported on this browser/platform. Falling back to simulations/interactive click testing.');
-      return;
-    }
-
-    let isScanningLoop = true;
-    let detector: any = null;
-
+    let detector: any;
     try {
       detector = new (window as any).BarcodeDetector({
-        formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr']
+        formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr_code'],
       });
-    } catch (err) {
-      console.warn('Failed to construct native BarcodeDetector:', err);
-      return;
-    }
+    } catch (_) { return; }
 
-    const checkFrame = async () => {
-      if (!isScanningLoop || !scanningActive || !videoRef.current) return;
+    nativeLoopRef.current = true;
+
+    const loop = async () => {
+      if (!nativeLoopRef.current || !videoRef.current) return;
       const video = videoRef.current;
       if (video.readyState === video.HAVE_ENOUGH_DATA) {
         try {
-          const detections = await detector.detect(video);
-          if (detections && detections.length > 0) {
-            const rawValue = detections[0].rawValue;
-            console.log('Real barcode detected!', rawValue);
-
-            // Fetch matched product using ean/upc barcode or id
-            const match = INITIAL_PRODUCTS.find(p => p.barcode === rawValue || p.id === rawValue);
-            if (match) {
-              isScanningLoop = false;
-              playBeep();
-              triggerScanTransition(match);
-              return;
-            } else {
-              setRecognizedRaw(rawValue);
-            }
+          const results = await detector.detect(video);
+          if (results?.length > 0) {
+            handleCode(results[0].rawValue);
+            return;
           }
-        } catch (error) {
-          // Frame error ignored
-        }
+        } catch (_) {}
       }
-
-      if (isScanningLoop && scanningActive) {
-        requestAnimationFrame(checkFrame);
-      }
+      if (nativeLoopRef.current) requestAnimationFrame(loop);
     };
 
-    requestAnimationFrame(checkFrame);
+    requestAnimationFrame(loop);
+    return () => { nativeLoopRef.current = false; };
+  }, [stream, handleCode]);
+
+  // ZXing fallback (Safari / Firefox / desktop)
+  useEffect(() => {
+    if (!stream || 'BarcodeDetector' in window) return;
+    if (!videoRef.current) return;
+
+    const reader = new BrowserMultiFormatReader();
+
+    reader.decodeFromStream(stream, videoRef.current, (result, err, controls) => {
+      if (!zxingControlsRef.current && controls) zxingControlsRef.current = controls;
+      if (result && !processingRef.current) {
+        handleCode(result.getText());
+      }
+      if (err && !(err instanceof NotFoundException)) {
+        // frame decode errors are normal, ignore
+      }
+    });
 
     return () => {
-      isScanningLoop = false;
+      try { zxingControlsRef.current?.stop(); } catch (_) {}
     };
-  }, [stream, cameraActive, scanningActive]);
+  }, [stream, handleCode]);
 
-  // Handle file image barcode extraction / fallback simulation
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Upload image fallback
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
 
-    setScanningActive(false);
-    const objectUrl = URL.createObjectURL(file);
-
-    // Try parsing if browser supports it natively
     if ('BarcodeDetector' in window) {
       try {
         const img = new Image();
-        img.src = objectUrl;
-        img.onload = async () => {
-          try {
-            const detector = new (window as any).BarcodeDetector({
-              formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr']
-            });
-            const detections = await detector.detect(img);
-            if (detections && detections.length > 0) {
-              const val = detections[0].rawValue;
-              const product = INITIAL_PRODUCTS.find(p => p.barcode === val || p.id === val);
-              if (product) {
-                playBeep();
-                triggerScanTransition(product);
-                return;
-              }
-            }
-          } catch (err) {
-            console.warn('Detection failed on file, defaulting to simulated select:', err);
-          }
-          // Fallback - pick a correlated product from name or pick random
-          const randomIdx = Math.floor(Math.random() * INITIAL_PRODUCTS.length);
-          triggerScanTransition(INITIAL_PRODUCTS[randomIdx]);
-        };
-      } catch (err) {
-        const randomIdx = Math.floor(Math.random() * INITIAL_PRODUCTS.length);
-        triggerScanTransition(INITIAL_PRODUCTS[randomIdx]);
-      }
-    } else {
-      // General fall-back simulation on load
-      const randomIdx = Math.floor(Math.random() * INITIAL_PRODUCTS.length);
-      triggerScanTransition(INITIAL_PRODUCTS[randomIdx]);
-    }
-  };
-
-  // Trigger high-fidelity analytics steps
-  const triggerScanTransition = (product: Product) => {
-    setScanningActive(false);
-    setMatchingProduct(product);
-    setScanStep(0);
-  };
-
-  // Staggered status pill transition cycles
-  useEffect(() => {
-    if (scanStep === -1 || !matchingProduct) return;
-
-    let timer: any;
-    if (scanStep < 3) {
-      timer = setTimeout(() => {
-        setScanStep(prev => prev + 1);
-        if (scanStep === 2) {
-          playBeep(); // Final success trigger sound
-        }
-      }, scanStep === 2 ? 1200 : 1000);
-    } else {
-      timer = setTimeout(() => {
-        onScanCompleted(matchingProduct);
-      }, 1000);
+        img.src = URL.createObjectURL(file);
+        await new Promise((res) => { img.onload = res; });
+        const detector = new (window as any).BarcodeDetector({
+          formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr_code'],
+        });
+        const results = await detector.detect(img);
+        if (results?.length > 0) { handleCode(results[0].rawValue); return; }
+      } catch (_) {}
     }
 
-    return () => clearTimeout(timer);
-  }, [scanStep, matchingProduct]);
+    // ZXing image decode
+    try {
+      const reader = new BrowserMultiFormatReader();
+      const imgEl = document.createElement('img');
+      imgEl.src = URL.createObjectURL(file);
+      await new Promise((res) => { imgEl.onload = res; });
+      const result = await reader.decodeFromImageElement(imgEl);
+      handleCode(result.getText());
+    } catch (_) {
+      setScanState({ phase: 'error', message: 'Nenhum código de barras encontrado na imagem.' });
+    }
+  };
 
   return (
     <div className="w-full max-w-md mx-auto relative h-screen bg-black overflow-hidden flex flex-col font-sans">
-      
-      {/* Real Live Camera feed layout / mock fallback frame */}
+
+      {/* Live camera feed */}
       <div className="absolute inset-0 z-0 bg-slate-950">
-        {stream && cameraActive ? (
-          <video
-            ref={videoRef}
-            id="scanner-video"
-            autoPlay
-            playsInline
-            muted
-            style={{ transform: `scale(${zoomLevel})` }}
-            className="w-full h-full object-cover transition-transform duration-300"
-          />
-        ) : (
-          <div className="relative w-full h-full">
-            <img
-              src={IMAGES.cerealPOVScanner}
-              alt="pov grocery scanner shelf"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover opacity-50 grayscale-[35%]"
-            />
-            {/* Ambient vignette gradient */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-black/80"></div>
-          </div>
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          className="w-full h-full object-cover"
+        />
+        {/* Dimming overlay when not idle */}
+        {scanState.phase !== 'idle' && (
+          <div className="absolute inset-0 bg-black/50" />
         )}
       </div>
 
-      {/* Visual Alignment targeting brackets */}
-      {scanStep === -1 && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center -mt-24 pointer-events-none">
-          {/* Symmetrical finder window frame structure */}
-          <div className="relative w-64 h-64 border border-white/25 rounded-3xl overflow-hidden shadow-[0_0_0_1200px_rgba(0,0,0,0.65)] bg-black/5">
-            {/* Dynamic visual lasers sweeping */}
+      {/* Scanner frame — only shown while idle */}
+      {scanState.phase === 'idle' && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center -mt-20 pointer-events-none">
+          <div className="relative w-64 h-48 border border-white/20 rounded-2xl shadow-[0_0_0_1200px_rgba(0,0,0,0.55)]">
+            {/* Sweep laser */}
             <motion.div
-              initial={{ y: 0 }}
-              animate={{ y: [4, 248, 4] }}
-              transition={{ repeat: Infinity, duration: 2.5, ease: 'easeInOut' }}
-              className="absolute left-0 w-full h-[2.5px] bg-gradient-to-r from-transparent via-[#dcfce7] to-transparent shadow-[0_0_12px_rgba(220,252,231,0.8)] z-20"
+              initial={{ y: 4 }}
+              animate={{ y: [4, 180, 4] }}
+              transition={{ repeat: Infinity, duration: 2.4, ease: 'easeInOut' }}
+              className="absolute left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_10px_rgba(52,211,153,0.8)] z-20"
             />
-
-            {/* Corner Bracket Elements */}
-            <div className="absolute top-4 left-4 w-6 h-6 border-t-[3.5px] border-l-[3.5px] border-emerald-400 rounded-tl-md"></div>
-            <div className="absolute top-4 right-4 w-6 h-6 border-t-[3.5px] border-r-[3.5px] border-emerald-400 rounded-tr-md"></div>
-            <div className="absolute bottom-4 left-4 w-6 h-6 border-b-[3.5px] border-l-[3.5px] border-emerald-400 rounded-bl-md"></div>
-            <div className="absolute bottom-4 right-4 w-6 h-6 border-b-[3.5px] border-r-[3.5px] border-emerald-400 rounded-br-md"></div>
+            {/* Corner brackets */}
+            <div className="absolute top-3 left-3 w-5 h-5 border-t-[3px] border-l-[3px] border-emerald-400 rounded-tl" />
+            <div className="absolute top-3 right-3 w-5 h-5 border-t-[3px] border-r-[3px] border-emerald-400 rounded-tr" />
+            <div className="absolute bottom-3 left-3 w-5 h-5 border-b-[3px] border-l-[3px] border-emerald-400 rounded-bl" />
+            <div className="absolute bottom-3 right-3 w-5 h-5 border-b-[3px] border-r-[3px] border-emerald-400 rounded-br" />
           </div>
-
-          <p className="mt-6 font-bold text-center text-white text-xs tracking-wider uppercase drop-shadow-md bg-black/40 px-4 py-1.5 rounded-full border border-white/10 backdrop-blur-xs">
-            {cameraActive ? 'Alinhamento para leitura de barras' : 'Modo Simulador Carregado'}
+          <p className="mt-5 text-white text-xs font-semibold tracking-widest uppercase bg-black/40 px-4 py-1.5 rounded-full border border-white/10 backdrop-blur-sm">
+            Aponte para o código de barras
           </p>
 
           {cameraError && (
-            <div className="mt-4 mx-6 p-3 bg-red-950/80 border border-red-500/30 text-white rounded-xl text-center max-w-[280px] backdrop-blur-md">
+            <div className="mt-4 mx-6 p-3 bg-red-950/90 border border-red-500/30 rounded-xl text-center max-w-xs backdrop-blur-md">
               <div className="flex items-center justify-center gap-1.5 mb-1 text-red-400 font-semibold text-xs">
-                <AlertCircle size={14} />
-                <span>Câmera Indisponível</span>
+                <AlertCircle size={13} />
+                <span>Câmera indisponível</span>
               </div>
-              <p className="text-[10px] text-slate-300 leading-normal">{cameraError}</p>
-            </div>
-          )}
-
-          {recognizedRaw && (
-            <div className="mt-3 p-1.5 bg-yellow-950/90 border border-yellow-500/30 text-[10px] rounded text-yellow-300">
-              Desconhecido: <span className="font-mono">{recognizedRaw}</span>
+              <p className="text-[10px] text-slate-300 leading-relaxed">{cameraError}</p>
+              <p className="text-[10px] text-slate-400 mt-2">Use o botão de upload para escanear uma foto.</p>
             </div>
           )}
         </div>
       )}
 
-      {/* Floating Status Analyzer Overlay (Screen 6 steps visual sequence) */}
-      <div className="absolute bottom-32 left-0 w-full z-30 px-6 space-y-2.5 flex flex-col items-center">
+      {/* Result overlay */}
+      <div className="absolute bottom-28 left-0 w-full z-30 px-5 flex flex-col items-center gap-3">
         <AnimatePresence>
-          {scanStep >= 0 && (
+          {scanState.phase === 'checking' && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              className="w-full max-w-[320px] bg-slate-900/90 backdrop-blur-lg border border-slate-800/80 rounded-2xl p-4 shadow-xl text-white space-y-3"
+              key="checking"
+              initial={{ opacity: 0, y: 20, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="w-full max-w-sm bg-slate-900/95 border border-slate-700 rounded-2xl p-4 backdrop-blur-md shadow-xl"
             >
-              <div className="flex items-center gap-2 mb-1 border-b border-white/10 pb-2">
-                <Scan size={14} className="text-emerald-400 animate-pulse" />
-                <span className="font-bold text-[10px] uppercase tracking-wider text-slate-300">
-                  {scanStep < 3 ? 'Análise do Código de Barras...' : 'Identificado com Sucesso!'}
-                </span>
+              <div className="flex items-center gap-3">
+                <RefreshCw size={16} className="text-emerald-400 animate-spin flex-shrink-0" />
+                <div>
+                  <p className="text-white font-bold text-sm">Consultando banco de dados...</p>
+                  <p className="font-mono text-emerald-400 text-[11px] mt-0.5">{scanState.code}</p>
+                </div>
               </div>
+              <div className="mt-3 space-y-2">
+                {['Buscando produto pelo código EAN', 'Verificando histórico de preços', 'Carregando comparativos'].map((label, i) => (
+                  <motion.div
+                    key={label}
+                    initial={{ opacity: 0, x: -6 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: i * 0.35 }}
+                    className="flex items-center gap-2 text-slate-400 text-[11px]"
+                  >
+                    <RefreshCw size={10} className="animate-spin text-emerald-500" />
+                    {label}
+                  </motion.div>
+                ))}
+              </div>
+            </motion.div>
+          )}
 
-              {/* Pill 0 Checking db */}
-              <div className={`flex items-center gap-2.5 text-xs transition-colors duration-200 ${scanStep >= 0 ? 'text-white' : 'text-white/40'}`}>
-                {scanStep === 0 ? (
-                  <RefreshCw size={12} className="animate-spin text-emerald-400" />
-                ) : (
-                  <Check size={12} className="text-emerald-400 font-bold" />
+          {scanState.phase === 'found' && (
+            <motion.div
+              key="found"
+              initial={{ opacity: 0, y: 20, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0 }}
+              className="w-full max-w-sm bg-emerald-950/95 border border-emerald-500/40 rounded-2xl p-4 backdrop-blur-md shadow-xl"
+            >
+              <div className="flex items-center gap-2 mb-3">
+                <Check size={16} className="text-emerald-400" />
+                <span className="text-emerald-300 font-bold text-xs uppercase tracking-wider">Produto Encontrado!</span>
+              </div>
+              <p className="text-white font-extrabold text-base">{scanState.product.name}</p>
+              <p className="text-emerald-300 text-xs mt-0.5">{scanState.product.brand} · {scanState.product.size}</p>
+              <div className="mt-3 flex items-center gap-3">
+                <div>
+                  <p className="text-[10px] text-emerald-400/70 uppercase font-semibold">Melhor preço</p>
+                  <p className="text-emerald-300 font-extrabold text-lg">
+                    R$ {(scanState.product.bestPrice ?? scanState.product.currentPrice).toFixed(2)}
+                  </p>
+                </div>
+                {scanState.product.bestPriceAt && (
+                  <span className="text-[10px] text-slate-400">em {scanState.product.bestPriceAt}</span>
                 )}
-                <span className="font-medium text-[11px]">Buscando dados no banco de ofertas...</span>
               </div>
+              <p className="text-[10px] text-emerald-400/60 mt-2">Abrindo detalhes...</p>
+            </motion.div>
+          )}
 
-              {/* Pill 1 Comparing Supermarkets */}
-              {scanStep >= 1 && (
-                <motion.div
-                  initial={{ opacity: 0, x: -5 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  className={`flex items-center gap-2.5 text-xs transition-colors duration-200 ${scanStep >= 1 ? 'text-white' : 'text-white/40'}`}
-                >
-                  {scanStep === 1 ? (
-                    <RefreshCw size={12} className="animate-spin text-emerald-400" />
-                  ) : (
-                    <Check size={12} className="text-emerald-400 font-bold" />
-                  )}
-                  <span className="font-medium text-[11px]">Calculando menor preço na região...</span>
-                </motion.div>
-              )}
+          {scanState.phase === 'not_found' && (
+            <motion.div
+              key="not_found"
+              initial={{ opacity: 0, y: 20, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0 }}
+              className="w-full max-w-sm bg-slate-900/95 border border-slate-700 rounded-2xl p-4 backdrop-blur-md shadow-xl"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <PackageSearch size={16} className="text-amber-400 flex-shrink-0" />
+                  <span className="text-white font-bold text-sm">Produto não cadastrado</span>
+                </div>
+                <button onClick={resetScanner} className="text-slate-400 hover:text-white transition-colors">
+                  <X size={16} />
+                </button>
+              </div>
+              <p className="text-slate-400 text-xs mt-1.5 leading-relaxed">
+                Código <span className="font-mono text-amber-400">{scanState.code}</span> não foi encontrado no banco de dados. Este produto ainda não tem preços registrados.
+              </p>
+              <button
+                onClick={resetScanner}
+                className="mt-3 w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm rounded-xl transition-colors cursor-pointer"
+              >
+                Escanear outro produto
+              </button>
+            </motion.div>
+          )}
 
-              {/* Pill 2 Database Load */}
-              {scanStep >= 2 && (
-                <motion.div
-                  initial={{ opacity: 0, x: -5 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  className={`flex items-center gap-2.5 text-xs transition-colors duration-200 ${scanStep >= 2 ? 'text-white' : 'text-white/40'}`}
-                >
-                  {scanStep === 2 ? (
-                    <RefreshCw size={12} className="animate-spin text-emerald-400" />
-                  ) : (
-                    <Check size={12} className="text-emerald-400 font-bold" />
-                  )}
-                  <span className="font-medium text-[11px]">Estruturando gráfico histórico 90d...</span>
-                </motion.div>
-              )}
-
-              {/* Pill 3 Success Highlight */}
-              {scanStep >= 3 && matchingProduct && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.92 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="bg-emerald-950/70 border border-emerald-500/30 rounded-xl p-3 mt-2 text-center"
-                >
-                  <p className="text-[10px] uppercase font-bold tracking-widest text-[#a5ffe3]">Código de Barras EAN</p>
-                  <h4 className="font-extrabold text-sm text-white truncate mt-0.5">{matchingProduct.name}</h4>
-                  <p className="text-[9px] text-[#a5ffe3] font-semibold mt-0.5">{matchingProduct.brand} • {matchingProduct.size}</p>
-                </motion.div>
-              )}
+          {scanState.phase === 'error' && (
+            <motion.div
+              key="error"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="w-full max-w-sm bg-red-950/95 border border-red-500/30 rounded-2xl p-4 backdrop-blur-md shadow-xl"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertCircle size={16} className="text-red-400" />
+                  <span className="text-white font-bold text-sm">Erro</span>
+                </div>
+                <button onClick={resetScanner} className="text-slate-400 hover:text-white transition-colors">
+                  <X size={16} />
+                </button>
+              </div>
+              <p className="text-red-300 text-xs mt-1">{scanState.error as string ?? (scanState as any).message}</p>
+              <button
+                onClick={resetScanner}
+                className="mt-3 w-full py-2.5 bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm rounded-xl transition-colors cursor-pointer"
+              >
+                Tentar novamente
+              </button>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
-      {/* Floating Fast Control Buttons Top Bar */}
-      <div className="absolute top-6 left-0 w-full px-6 z-40 flex justify-between items-center">
-        {/* Title badge */}
+      {/* Top bar controls */}
+      <div className="absolute top-6 left-0 w-full px-5 z-40 flex justify-between items-center">
         <div className="flex items-center gap-2 bg-black/40 border border-white/10 px-3 py-1.5 rounded-full backdrop-blur-md">
-          <Scan size={14} className="text-[#a5ffe3]" />
+          <Scan size={13} className="text-emerald-400" />
           <span className="font-bold text-[10px] text-white tracking-wider uppercase">Leitor Inteligente</span>
         </div>
 
-        {/* Action button triggers */}
         <div className="flex items-center gap-2">
-          {/* Sounds trigger */}
           <button
-            onClick={() => setSoundEnabled(!soundEnabled)}
+            onClick={() => setSoundEnabled((s) => !s)}
             className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center border transition-all cursor-pointer ${
               soundEnabled
                 ? 'bg-white/15 text-white border-white/20'
                 : 'bg-red-500/20 text-red-300 border-red-500/30'
             }`}
-            title="Sons de aviso"
           >
             {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
           </button>
 
-          {/* Toggle Camera action */}
-          <button
-            onClick={() => setCameraActive(!cameraActive)}
-            className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center border transition-all cursor-pointer ${
-              cameraActive
-                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                : 'bg-white/15 text-white border-white/20'
-            }`}
-            title="Ligar ou desligar webcam"
-          >
-            <Camera size={14} />
-          </button>
-
-          {/* Device Picture upload parser */}
           <button
             onClick={() => fileInputRef.current?.click()}
             className="w-9 h-9 rounded-full bg-white/15 text-white border border-white/20 hover:bg-white/25 backdrop-blur-md flex items-center justify-center transition-all cursor-pointer"
-            title="Importar foto de device"
+            title="Importar foto com código de barras"
           >
             <Upload size={14} />
           </button>
-          
+
           <input
             type="file"
             ref={fileInputRef}
@@ -468,87 +407,6 @@ export default function ScanTab({ onScanCompleted }: ScanTabProps) {
           />
         </div>
       </div>
-
-      {/* Expandable Simulated Barcodes Panel Tray for easy PC/browser testing */}
-      <div className="absolute bottom-[72px] left-0 w-full z-40 px-5 flex flex-col justify-end transition-all">
-        <div className="bg-slate-900/95 border border-slate-800 rounded-t-2xl shadow-xl overflow-hidden backdrop-blur-md">
-          
-          {/* Panel Header bar toggle */}
-          <button
-            onClick={() => setSimulatorExpanded(!simulatorExpanded)}
-            className="w-full flex items-center justify-between px-4.5 py-3 hover:bg-slate-800/40 transition-colors border-b border-slate-800 text-slate-300"
-          >
-            <div className="flex items-center gap-2">
-              <Sparkles size={13} className="text-amber-400 animate-spin-slow" />
-              <span className="font-bold text-[11px] uppercase tracking-wider text-slate-200">
-                Simulador de Código de Barras (Para Teste rápido)
-              </span>
-            </div>
-            {simulatorExpanded ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-          </button>
-
-          {/* Scrollable grid layout for all product options */}
-          <AnimatePresence initial={false}>
-            {simulatorExpanded && (
-              <motion.div
-                initial={{ height: 0 }}
-                animate={{ height: 215 }}
-                exit={{ height: 0 }}
-                className="overflow-y-auto px-4.5 py-3.5 space-y-3 scrollbar-thin scrollbar-thumb-slate-700 bg-slate-950/60"
-              >
-                <p className="text-[10px] text-slate-400 select-none">
-                  Clique em um produto para simular o escaneamento desse item físico, testando o fluxo analítico completo com som e comparação de mercado.
-                </p>
-
-                <div className="grid grid-cols-1 gap-2.5">
-                  {INITIAL_PRODUCTS.map((prod) => (
-                    <div
-                      key={prod.id}
-                      onClick={() => {
-                        if (scanStep === -1) {
-                          triggerScanTransition(prod);
-                        }
-                      }}
-                      className={`flex items-center justify-between p-2.5 bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800/55 hover:border-slate-700 rounded-xl transition-all cursor-pointer group ${
-                        scanStep !== -1 ? 'opacity-40 cursor-not-allowed' : ''
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
-                        <img
-                          src={prod.imageUrl}
-                          alt={prod.name}
-                          referrerPolicy="no-referrer"
-                          className="w-10 h-10 rounded-lg object-cover border border-slate-700 overflow-hidden flex-shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <h5 className="font-bold text-xs text-white truncate">{prod.name}</h5>
-                          <span className="text-[9px] font-mono text-emerald-400 mt-0.5 block leading-none">
-                            EAN: {prod.barcode || '---'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Barcode visuals and Scan action trigger */}
-                      <div className="flex items-center gap-3">
-                        <div className="hidden sm:block">
-                          <CSSBarcode code={prod.barcode || '78910001'} />
-                        </div>
-                        <button
-                          disabled={scanStep !== -1}
-                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] rounded-lg tracking-wide uppercase transition-colors shrink-0 cursor-pointer disabled:opacity-50"
-                        >
-                          Escanear
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
-
     </div>
   );
 }

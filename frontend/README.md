@@ -1,20 +1,48 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# PriceCheck — Frontend
 
-# Run and deploy your AI Studio app
+SPA mobile-first do PriceCheck, construída com React, Vite, Tailwind CSS e Supabase Auth.
 
-This contains everything you need to run your app locally.
+## Pré-requisitos
 
-View your app in AI Studio: https://ai.studio/apps/17661bf5-8894-4986-acb9-bff8a5dbc2ff
+- Node.js 20+
+- Backend NestJS rodando em `http://localhost:3001`
+- Projeto Supabase com Auth habilitado e schema aplicado pelo backend
 
-## Run Locally
+## Configuração
 
-**Prerequisites:**  Node.js
+```bash
+cp .env.example .env
+```
 
+Preencha:
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+| Variável | Descrição |
+|---|---|
+| `VITE_API_URL` | URL da API NestJS, ex. `http://localhost:3001` |
+| `VITE_SUPABASE_URL` | Project URL do Supabase |
+| `VITE_SUPABASE_ANON_KEY` | anon public key do Supabase |
+
+Nunca coloque `service_role` ou `JWT secret` no frontend.
+
+## Rodando localmente
+
+```bash
+npm install
+npm run dev
+```
+
+A aplicação sobe em `http://localhost:3000`.
+
+## Qualidade
+
+```bash
+npm run lint
+npm run build
+```
+
+## Fluxos integrados
+
+- Login, registro e logout via Supabase Auth
+- Busca de produtos via `GET /products`
+- Scanner de código de barras via `GET /products/barcode/:code`
+- Lista de compras persistida via endpoints `/lists`

@@ -1,6 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,100..900;1,100..900&display=swap');
 @import "tailwindcss";
 
+/* Dark mode is class-based — the app has no dark theme yet, so dark: variants are inactive */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-primary: #006948;
   --color-on-primary: #ffffff;
@@ -49,4 +52,23 @@
   
   --font-sans: 'Inter', sans-serif;
   --font-family-display-price: 'Inter', sans-serif;
+}
+
+/* Leaflet custom price pin markers */
+.leaflet-price-pin {
+  background: white;
+  border: 2px solid #006948;
+  border-radius: 9999px;
+  padding: 4px 10px;
+  font-weight: 700;
+  font-size: 11px;
+  color: #1e293b;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  font-family: 'Inter', sans-serif;
+}
+.leaflet-price-pin.active {
+  background: #006948;
+  color: white;
+  border-color: white;
 }

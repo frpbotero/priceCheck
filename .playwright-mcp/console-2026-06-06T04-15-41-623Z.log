@@ -1,0 +1,4 @@
+[     106ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:3000/favicon.ico:0
+[22318005ms] [ERROR] Failed to load resource: the server responded with a status of 400 () @ https://flghbvodtgaozrozppph.supabase.co/auth/v1/token?grant_type=password:0
+[22334557ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:3001/lists:0
+[22373103ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:3001/lists:0

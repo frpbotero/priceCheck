@@ -1,0 +1,7 @@
+[     589ms] [WARNING] [supabase] VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY ausentes — auth desabilitada. @ http://localhost:3000/assets/index-DGzd5r5o.js:374
+[     593ms] Error: supabaseUrl is required.
+    at FC (http://localhost:3000/assets/index-DGzd5r5o.js:375:50757)
+    at new QC (http://localhost:3000/assets/index-DGzd5r5o.js:375:51127)
+    at WC (http://localhost:3000/assets/index-DGzd5r5o.js:375:54654)
+    at http://localhost:3000/assets/index-DGzd5r5o.js:375:55252
+[     595ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:3000/favicon.ico:0

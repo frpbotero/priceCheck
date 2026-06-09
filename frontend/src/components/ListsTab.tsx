@@ -1,278 +1,402 @@
-import { useState, useRef, FormEvent } from 'react';
+import { useState, useRef, FormEvent, useCallback, useEffect, type KeyboardEvent } from 'react';
 import { ListItem } from '../types';
-import { ACTIVE_LIST_ITEMS, IMAGES } from '../data';
-import { Check, GripVertical, AlertTriangle, ArrowRightLeft, Sparkles, Plus, Scan, ShoppingBag } from 'lucide-react';
+import { Check, Trash2, AlertTriangle, ArrowRightLeft, Sparkles, Plus, Scan, ShoppingBag } from 'lucide-react';
+import { getCategoryStyle } from '../lib/categoryIcons';
+import { searchProducts, type ProductSuggestion } from '../data/productSuggestions';
 import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from './ui/Toast';
 
 interface ListsTabProps {
-  listItems: ListItem[];
-  onToggleItem: (id: string) => void;
-  onDeleteItem: (id: string) => void;
-  onAddItem: (name: string) => void;
-  onSwitchAlternative: (id: string) => void;
-  onGoToScan: () => void;
+ listItems: ListItem[];
+ onToggleItem: (id: string) => void;
+ onDeleteItem: (id: string) => void;
+ onAddItem: (name: string, category?: string) => Promise<void>;
+ onSwitchAlternative: (id: string) => void;
+ onGoToScan: () => void;
 }
 
 export default function ListsTab({
-  listItems,
-  onToggleItem,
-  onDeleteItem,
-  onAddItem,
-  onSwitchAlternative,
-  onGoToScan,
+ listItems,
+ onToggleItem,
+ onDeleteItem,
+ onAddItem,
+ onSwitchAlternative,
+ onGoToScan,
 }: ListsTabProps) {
-  const { notify } = useToast();
-  const [newItemText, setNewItemText] = useState('');
-  const [switchedIds, setSwitchedIds] = useState<string[]>([]);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+ const { notify } = useToast();
+ const [newItemText, setNewItemText] = useState('');
+ const [addingItem, setAddingItem] = useState(false);
+ const [switchedIds, setSwitchedIds] = useState<string[]>([]);
+ const [suggestions, setSuggestions] = useState<ProductSuggestion[]>([]);
+ const [activeSuggestion, setActiveSuggestion] = useState(-1);
+ const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
+ const scrollContainerRef = useRef<HTMLDivElement>(null);
+ const inputRef = useRef<HTMLInputElement>(null);
+ const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Expected values based on checklist items prices
-  const currentTotal = listItems.reduce((acc, curr) => acc + curr.avgPrice, 0);
-  const bestTotal = listItems.reduce((acc, curr) => acc + curr.bestPrice, 0);
-  const potentialSavings = currentTotal - bestTotal;
+ // Expected values based on checklist items prices
+ const currentTotal = listItems.reduce((acc, curr) => acc + curr.avgPrice, 0);
+ const bestTotal = listItems.reduce((acc, curr) => acc + curr.bestPrice, 0);
+ const potentialSavings = currentTotal - bestTotal;
 
-  // Handles adding item to checklist
-  const handleAddNewItem = (e: FormEvent) => {
-    e.preventDefault();
-    if (!newItemText.trim()) return;
-    onAddItem(newItemText.trim());
-    setNewItemText('');
-  };
+ // Real-time price drop alert: find first item with >20% savings vs average
+ const alertItem = listItems.find(
+   (item) => item.bestPrice > 0 && item.avgPrice > 0 &&
+     (item.avgPrice - item.bestPrice) / item.avgPrice > 0.20
+ ) ?? null;
+ const alertPct = alertItem
+   ? Math.round(((alertItem.avgPrice - alertItem.bestPrice) / alertItem.avgPrice) * 100)
+   : 0;
 
-  // Handles swap alternative premium rice vs traditional rice
-  const handleSwitchItem = (itemId: string) => {
-    onSwitchAlternative(itemId);
-    setSwitchedIds((prev) => [...prev, itemId]);
-  };
+ const closeSuggestions = useCallback(() => {
+ setSuggestions([]);
+ setActiveSuggestion(-1);
+ }, []);
 
-  // Item containing alternative (Premium Rice Screen 2 style)
-  const itemWithAlt = listItems.find((item) => item.alternative && !switchedIds.includes(item.id));
+ const selectSuggestion = useCallback((s: ProductSuggestion) => {
+ setNewItemText(s.name);
+ setSelectedCategory(s.category);
+ closeSuggestions();
+ inputRef.current?.focus();
+ }, [closeSuggestions]);
 
-  return (
-    <div className="w-full max-w-md mx-auto pt-4 pb-44 px-5">
-      {/* Real-time alert banner (Screen 2 style) */}
-      <section className="relative overflow-hidden rounded-2xl bg-amber-500 text-slate-900 p-4 shadow-[0px_8px_24px_rgba(245,158,11,0.15)] flex items-center gap-4 mb-6">
-        <div className="absolute -right-4 -top-4 opacity-10">
-          <span className="text-[100px] leading-none select-none">📉</span>
-        </div>
-        <div className="bg-slate-950 text-amber-500 rounded-full p-2.5 flex items-center justify-center shadow-md animate-bounce">
-          <Sparkles size={16} className="fill-current" />
-        </div>
-        <div className="flex-1 z-10">
-          <p className="font-bold text-[10px] uppercase tracking-widest text-slate-800/80 mb-0.5">Real-Time Sale Alert</p>
-          <h2 className="font-bold text-base text-slate-950">Coffee is 28% cheaper today!</h2>
-        </div>
-      </section>
+ // Close dropdown on outside click
+ useEffect(() => {
+ const handler = (e: MouseEvent) => {
+   if (
+     dropdownRef.current && !dropdownRef.current.contains(e.target as Node) &&
+     inputRef.current && !inputRef.current.contains(e.target as Node)
+   ) closeSuggestions();
+ };
+ document.addEventListener('mousedown', handler);
+ return () => document.removeEventListener('mousedown', handler);
+ }, [closeSuggestions]);
 
-      {/* Alternative Recommendation comparison Card (Premium Rice Screen 2 style) */}
-      <AnimatePresence>
-        {itemWithAlt && itemWithAlt.alternative && (
-          <motion.section
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="mb-6 space-y-3"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-base text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                <ArrowRightLeft size={16} className="text-primary dark:text-inverse-primary" />
-                <span>Alternative Recommendation</span>
-              </h3>
-              <span className="text-xs text-primary dark:text-inverse-primary font-bold">Best Deal</span>
-            </div>
+ const handleInputChange = (value: string) => {
+ setNewItemText(value);
+ setSelectedCategory(undefined);
+ setSuggestions(value.length >= 1 ? searchProducts(value) : []);
+ setActiveSuggestion(-1);
+ };
 
-            <div className="bg-surface-container-lowest dark:bg-surface-container-low rounded-2xl p-4 border border-outline-variant/30 shadow-[0px_4px_12px_rgba(0,0,0,0.03)]">
-              <div className="grid grid-cols-2 gap-4 relative">
-                {/* Visual Connector center line details matching layout */}
-                <div className="absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5 pointer-events-none z-10 bg-surface-container-lowest dark:bg-surface-container-low py-1">
-                  <div className="w-[1px] h-6 bg-outline-variant/20"></div>
-                  <ArrowRightLeft size={12} className="text-slate-400" />
-                  <div className="w-[1px] h-6 bg-outline-variant/20"></div>
-                </div>
+ const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+ if (!suggestions.length) return;
+ if (e.key === 'ArrowDown') {
+   e.preventDefault();
+   setActiveSuggestion((i) => Math.min(i + 1, suggestions.length - 1));
+ } else if (e.key === 'ArrowUp') {
+   e.preventDefault();
+   setActiveSuggestion((i) => Math.max(i - 1, -1));
+ } else if (e.key === 'Enter' && activeSuggestion >= 0) {
+   e.preventDefault();
+   selectSuggestion(suggestions[activeSuggestion]);
+ } else if (e.key === 'Escape') {
+   closeSuggestions();
+ }
+ };
 
-                {/* Selected premium bag */}
-                <div className="space-y-2 pr-2">
-                  <span className="font-bold text-[9px] text-slate-400 dark:text-slate-500 uppercase tracking-wider block">Selected</span>
-                  <div className="h-20 w-full rounded-xl bg-slate-50 dark:bg-slate-900/40 p-1 overflow-hidden flex items-center justify-center">
-                    <img
-                      src={itemWithAlt.imageUrl}
-                      alt={itemWithAlt.name}
-                      referrerPolicy="no-referrer"
-                      className="max-h-full max-w-full object-contain mix-blend-multiply dark:mix-blend-normal"
-                    />
-                  </div>
-                  <p className="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">{itemWithAlt.name}</p>
-                  <p className="text-slate-500 dark:text-slate-400 text-xs font-semibold">${itemWithAlt.avgPrice.toFixed(2)}</p>
-                </div>
+ // Handles adding item to checklist
+ const handleAddNewItem = async (e: FormEvent) => {
+ e.preventDefault();
+ if (!newItemText.trim() || addingItem) return;
+ closeSuggestions();
+ setAddingItem(true);
+ try {
+ await onAddItem(newItemText.trim(), selectedCategory);
+ setNewItemText('');
+ setSelectedCategory(undefined);
+ } catch (error) {
+ notify(error instanceof Error ? error.message : 'Não foi possível adicionar o item.', 'error');
+ } finally {
+ setAddingItem(false);
+ }
+ };
 
-                {/* Alternate Traditional bag */}
-                <div className="space-y-2 pl-6">
-                  <span className="font-bold text-[9px] text-primary dark:text-inverse-primary uppercase tracking-wider block">Alternative</span>
-                  <div className="h-20 w-full rounded-xl bg-slate-50 dark:bg-slate-900/40 p-1 overflow-hidden flex items-center justify-center">
-                    <img
-                      src={itemWithAlt.alternative.imageUrl}
-                      alt={itemWithAlt.alternative.name}
-                      referrerPolicy="no-referrer"
-                      className="max-h-full max-w-full object-contain mix-blend-multiply dark:mix-blend-normal"
-                    />
-                  </div>
-                  <p className="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">{itemWithAlt.alternative.name}</p>
-                  <p className="text-primary dark:text-inverse-primary text-xs font-bold">${itemWithAlt.alternative.price.toFixed(2)}</p>
-                </div>
-              </div>
+ // Handles swap alternative premium rice vs traditional rice
+ const handleSwitchItem = (itemId: string) => {
+ onSwitchAlternative(itemId);
+ setSwitchedIds((prev) => [...prev, itemId]);
+ };
 
-              {/* Savings switch container */}
-              <div className="mt-4 pt-3 border-t border-outline-variant/20 flex items-center justify-between">
-                <span className="bg-secondary-container/20 text-on-secondary-container dark:text-secondary-fixed-dim px-3 py-1 rounded-full text-[10px] font-bold">
-                  Potential Savings: ${itemWithAlt.alternative.savings.toFixed(2)}
-                </span>
-                <button
-                  onClick={() => handleSwitchItem(itemWithAlt.id)}
-                  className="bg-primary hover:bg-primary-container text-white text-xs font-bold px-4 py-2 rounded-xl transition-all active:scale-95 cursor-pointer flex items-center gap-1 shadow-sm"
-                >
-                  <ArrowRightLeft size={12} />
-                  <span>Switch Item</span>
-                </button>
-              </div>
-            </div>
-          </motion.section>
-        )}
-      </AnimatePresence>
+ // Item containing alternative (Premium Rice Screen 2 style)
+ const itemWithAlt = listItems.find((item) => item.alternative && !switchedIds.includes(item.id));
 
-      {/* Shopping Checklist (Weekly Essentials stats design screen 2 & screen 7) */}
-      <section className="space-y-3 mb-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-bold text-lg text-slate-800 dark:text-slate-100">Weekly Essentials</h3>
-            <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Checked items represent active pantry reserve</p>
-          </div>
-          <span className="bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-full text-xs font-bold text-slate-600 dark:text-slate-300">
-            {listItems.length} {listItems.length === 1 ? 'Item' : 'Items'}
-          </span>
-        </div>
+ return (
+ <div className="w-full max-w-md mx-auto pt-4 pb-44 px-5">
+ {/* Real-time alert banner: only shown when a list item has >20% savings */}
+ {alertItem && (
+ <section className="relative overflow-hidden rounded-2xl bg-amber-500 text-slate-900 p-4 shadow-[0px_8px_24px_rgba(245,158,11,0.15)] flex items-center gap-4 mb-6">
+ <div className="absolute -right-4 -top-4 opacity-10">
+ <span className="text-[100px] leading-none select-none">📉</span>
+ </div>
+ <div className="bg-slate-950 text-amber-500 rounded-full p-2.5 flex items-center justify-center shadow-md animate-bounce">
+ <Sparkles size={16} className="fill-current" />
+ </div>
+ <div className="flex-1 z-10">
+ <p className="font-bold text-[10px] uppercase tracking-widest text-slate-800/80 mb-0.5">Alerta de Promoção em Tempo Real</p>
+ <h2 className="font-bold text-base text-slate-950">{alertItem.name} está {alertPct}% mais barato! Melhor: R${alertItem.bestPrice.toFixed(2)}</h2>
+ </div>
+ </section>
+ )}
 
-        {/* Dynamic Checklist Rows */}
-        <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1 no-scrollbar" ref={scrollContainerRef}>
-          {listItems.map((item) => (
-            <div
-              key={item.id}
-              className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all duration-200 ${
-                item.checked
-                  ? 'bg-slate-50 border-outline-variant/10 dark:bg-surface-container-low dark:border-outline-variant/5'
-                  : 'bg-surface-container-lowest border-outline-variant/20 dark:bg-surface-container-low dark:border-outline-variant/20 shadow-[0px_4px_12px_rgba(0,0,0,0.02)]'
-              }`}
-            >
-              {/* Box controller */}
-              <button
-                onClick={() => onToggleItem(item.id)}
-                className={`w-6 h-6 rounded-lg flex items-center justify-center border-2 transition-colors cursor-pointer ${
-                  item.checked
-                    ? 'bg-primary border-primary text-white'
-                    : 'border-slate-300 dark:border-slate-600 hover:border-primary'
-                }`}
-              >
-                {item.checked && <Check size={14} className="stroke-[3]" />}
-              </button>
+ {/* Alternative Recommendation comparison Card (Premium Rice Screen 2 style) */}
+ <AnimatePresence>
+ {itemWithAlt && itemWithAlt.alternative && (
+ <motion.section
+ initial={{ opacity: 0, height: 0 }}
+ animate={{ opacity: 1, height: 'auto' }}
+ exit={{ opacity: 0, height: 0 }}
+ className="mb-6 space-y-3"
+ >
+ <div className="flex items-center justify-between">
+ <h3 className="font-bold text-base text-slate-800 flex items-center gap-1.5">
+ <ArrowRightLeft size={16} className="text-primary" />
+ <span>Recomendação Alternativa</span>
+ </h3>
+ <span className="text-xs text-primary font-bold">Melhor Oferta</span>
+ </div>
 
-              {/* Product Mini-image */}
-              <div className="w-10 h-10 rounded-lg bg-slate-50 dark:bg-slate-900/50 p-1 flex items-center justify-center overflow-hidden flex-shrink-0">
-                <img
-                  src={item.imageUrl}
-                  alt={item.name}
-                  referrerPolicy="no-referrer"
-                  className="max-h-full max-w-full object-contain mix-blend-multiply dark:mix-blend-normal"
-                />
-              </div>
+ <div className="bg-surface-container-lowest rounded-2xl p-4 border border-outline-variant/30 shadow-[0px_4px_12px_rgba(0,0,0,0.03)]">
+ <div className="grid grid-cols-2 gap-4 relative">
+ {/* Visual Connector center line details matching layout */}
+ <div className="absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5 pointer-events-none z-10 bg-surface-container-lowest py-1">
+ <div className="w-[1px] h-6 bg-outline-variant/20"></div>
+ <ArrowRightLeft size={12} className="text-slate-400" />
+ <div className="w-[1px] h-6 bg-outline-variant/20"></div>
+ </div>
 
-              {/* Name Details */}
-              <div className="flex-1 min-w-0" onClick={() => onToggleItem(item.id)}>
-                <p
-                  className={`font-semibold text-sm transition-all truncate ${
-                    item.checked ? 'text-slate-400 dark:text-slate-500 line-through' : 'text-slate-800 dark:text-slate-100'
-                  }`}
-                >
-                  {item.name}
-                </p>
-                <p className="text-[10px] text-slate-400 dark:text-slate-500 leading-tight truncate">{item.size}</p>
-              </div>
+ {/* Selected item */}
+ <div className="space-y-2 pr-2">
+   <span className="font-bold text-[9px] text-slate-400 uppercase tracking-wider block">Selecionado</span>
+   {(() => { const { emoji, bg } = getCategoryStyle(itemWithAlt.category); return (
+     <div className={`h-20 w-full rounded-xl ${bg} flex items-center justify-center text-5xl select-none`}>{emoji}</div>
+   ); })()}
+   <p className="font-bold text-xs text-slate-800 truncate">{itemWithAlt.name}</p>
+   <p className="text-slate-500 text-xs font-semibold">R${itemWithAlt.avgPrice.toFixed(2)}</p>
+ </div>
 
-              {/* Prices layout matching Screen 7 */}
-              <div className="text-right flex flex-col items-end gap-0.5">
-                <span className="text-[10px] text-slate-400 dark:text-slate-500 line-through">${item.avgPrice.toFixed(2)}</span>
-                <span className="text-xs font-bold text-primary dark:text-inverse-primary">${item.bestPrice.toFixed(2)}</span>
-              </div>
+ {/* Alternative item */}
+ <div className="space-y-2 pl-6">
+   <span className="font-bold text-[9px] text-primary uppercase tracking-wider block">Alternativa</span>
+   {(() => { const { emoji, bg } = getCategoryStyle(itemWithAlt.category); return (
+     <div className={`h-20 w-full rounded-xl ${bg} flex items-center justify-center text-5xl select-none`}>{emoji}</div>
+   ); })()}
+   <p className="font-bold text-xs text-slate-800 truncate">{itemWithAlt.alternative.name}</p>
+   <p className="text-primary text-xs font-bold">R${itemWithAlt.alternative.price.toFixed(2)}</p>
+ </div>
+ </div>
 
-              {/* Pull handle styling */}
-              <button
-                onClick={() => onDeleteItem(item.id)}
-                className="text-slate-350 hover:text-rose-500 transition-colors p-1 rounded-md cursor-pointer"
-                title="Remove item"
-              >
-                <GripVertical size={16} />
-              </button>
-            </div>
-          ))}
+ {/* Savings switch container */}
+ <div className="mt-4 pt-3 border-t border-outline-variant/20 flex items-center justify-between">
+ <span className="bg-secondary-container/20 text-on-secondary-container px-3 py-1 rounded-full text-[10px] font-bold">
+ Economia Potencial: R${itemWithAlt.alternative.savings.toFixed(2)}
+ </span>
+ <button
+ onClick={() => handleSwitchItem(itemWithAlt.id)}
+ className="bg-primary hover:bg-primary-container text-white text-xs font-bold px-4 py-2 rounded-xl transition-all active:scale-95 cursor-pointer flex items-center gap-1 shadow-sm"
+ >
+ <ArrowRightLeft size={12} />
+ <span>Trocar Item</span>
+ </button>
+ </div>
+ </div>
+ </motion.section>
+ )}
+ </AnimatePresence>
 
-          {listItems.length === 0 && (
-            <div className="text-center py-8 text-slate-400 dark:text-slate-500 text-xs">
-              <ShoppingBag size={24} className="mx-auto mb-1 text-slate-300" />
-              Your list is empty. Add items above or tap popular deals!
-            </div>
-          )}
-        </div>
-      </section>
+ {/* Shopping Checklist (Weekly Essentials stats design screen 2 & screen 7) */}
+ <section className="space-y-3 mb-6">
+ <div className="flex items-center justify-between">
+ <div>
+ <h3 className="font-bold text-lg text-slate-800">Itens Essenciais</h3>
+ <p className="text-xs text-slate-400 mt-0.5">Itens marcados representam estoque ativo na despensa</p>
+ </div>
+ <span className="bg-slate-100 px-3 py-1 rounded-full text-xs font-bold text-slate-600">
+ {listItems.length} {listItems.length === 1 ? 'Item' : 'Itens'}
+ </span>
+ </div>
 
-      {/* Search / Quick Add (Screen 2 pattern) */}
-      <form onSubmit={handleAddNewItem} className="relative mt-4">
-        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
-          <Plus size={20} />
-        </span>
-        <input
-          value={newItemText}
-          onChange={(e) => setNewItemText(e.target.value)}
-          className="w-full pl-12 pr-12 py-3.5 bg-surface-container-lowest dark:bg-surface-container-low border border-outline-variant/30 rounded-xl focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium text-sm text-slate-800 dark:text-slate-100 shadow-sm"
-          placeholder="Add an item to your list..."
-          type="text"
-        />
-        <button
-          type="button"
-          onClick={onGoToScan}
-          className="absolute right-4 top-1/2 -translate-y-1/2 text-primary dark:text-inverse-primary hover:bg-slate-100 dark:hover:bg-slate-850 p-1.5 rounded-lg cursor-pointer transition-colors"
-          title="Scan barcode"
-        >
-          <Scan size={18} />
-        </button>
-      </form>
+ {/* Dynamic Checklist Rows */}
+ <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1 no-scrollbar" ref={scrollContainerRef}>
+ {listItems.map((item) => (
+ <div
+ key={item.id}
+ className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all duration-200 ${
+ item.checked
+ ? 'bg-slate-50 border-outline-variant/10 '
+ : 'bg-surface-container-lowest border-outline-variant/20 shadow-[0px_4px_12px_rgba(0,0,0,0.02)]'
+ }`}
+ >
+ {/* Box controller */}
+ <button
+ onClick={() => onToggleItem(item.id)}
+ className={`w-6 h-6 rounded-lg flex items-center justify-center border-2 transition-colors cursor-pointer ${
+ item.checked
+ ? 'bg-primary border-primary text-white'
+ : 'border-slate-300 hover:border-primary'
+ }`}
+ >
+ {item.checked && <Check size={14} className="stroke-[3]" />}
+ </button>
 
-      {/* Floating savings bar card on bottom (Screen 7 style) */}
-      <div className="fixed bottom-[94px] left-5 right-5 z-45">
-        <div className="bg-primary text-white p-4 rounded-2xl shadow-[0px_8px_24px_rgba(0,105,72,0.2)] border border-[#6cf8bb]/10">
-          <div className="grid grid-cols-2 gap-2 mb-3 border-b border-white/10 pb-3">
-            <div className="flex flex-col">
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-[#a0ffe2] opacity-95">Expected Cost</span>
-              <span className="font-bold text-xl">${currentTotal.toFixed(2)}</span>
-            </div>
-            <div className="flex flex-col items-end">
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-[#a0ffe2] opacity-95">Best Available</span>
-              <span className="font-bold text-xl text-secondary-container">${bestTotal.toFixed(2)}</span>
-            </div>
-          </div>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs text-[#a0ffe2]">
-              <span className="text-amber-300">★</span>
-              <span className="font-bold leading-none">Potential Savings: ${potentialSavings.toFixed(2)}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => notify(`Shopping Route optimized! Total savings of $${potentialSavings.toFixed(2)} achieved across your stores.`, 'success')}
-              className="bg-secondary-container text-[#002113] active:bg-secondary active:scale-95 hover:bg-secondary transition-all px-4 py-2 rounded-full font-bold text-xs shadow-md cursor-pointer select-none"
-            >
-              Shop with List
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+ {/* Category icon */}
+ {(() => {
+   const { emoji, bg } = getCategoryStyle(item.category);
+   return (
+     <div className={`w-10 h-10 rounded-lg ${bg} flex items-center justify-center flex-shrink-0 text-xl select-none`}>
+       {emoji}
+     </div>
+   );
+ })()}
+
+ {/* Name Details */}
+ <div className="flex-1 min-w-0" onClick={() => onToggleItem(item.id)}>
+ <p
+ className={`font-semibold text-sm transition-all truncate ${
+ item.checked ? 'text-slate-400 line-through' : 'text-slate-800 '
+ }`}
+ >
+ {item.name}
+ </p>
+ <p className="text-[10px] text-slate-400 leading-tight truncate">{item.size}</p>
+ </div>
+
+ {/* Prices */}
+ <div className="text-right flex flex-col items-end gap-0.5">
+   {item.avgPrice > 0 && item.avgPrice !== item.bestPrice && (
+     <span className="text-[10px] text-slate-400 line-through">R${item.avgPrice.toFixed(2)}</span>
+   )}
+   {item.bestPrice > 0 && (
+     <span className="text-xs font-bold text-primary">R${item.bestPrice.toFixed(2)}</span>
+   )}
+ </div>
+
+ {/* Delete */}
+ <button
+   onClick={() => onDeleteItem(item.id)}
+   className="text-slate-300 hover:text-rose-500 transition-colors p-1.5 rounded-lg cursor-pointer hover:bg-rose-50 flex-shrink-0"
+   title="Remover item"
+ >
+   <Trash2 size={15} />
+ </button>
+ </div>
+ ))}
+
+ {listItems.length === 0 && (
+ <div className="text-center py-8 text-slate-400 text-xs">
+ <ShoppingBag size={24} className="mx-auto mb-1 text-slate-300" />
+ Sua lista está vazia. Adicione itens acima ou toque em ofertas populares!
+ </div>
+ )}
+ </div>
+ </section>
+
+ {/* Search / Quick Add (Screen 2 pattern) */}
+ <form onSubmit={handleAddNewItem} className="mt-4 space-y-2">
+ <div className="relative flex items-center gap-2">
+ <div className="relative flex-1">
+ <span className="absolute left-4 top-1/2 -translate-y-1/2 text-outline pointer-events-none z-10">
+ <Plus size={20} />
+ </span>
+ <input
+ ref={inputRef}
+ value={newItemText}
+ onChange={(e) => handleInputChange(e.target.value)}
+ onKeyDown={handleKeyDown}
+ className="w-full pl-12 pr-4 py-3.5 bg-surface-container-lowest border border-outline-variant/30 rounded-xl focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary placeholder:text-outline font-medium text-sm text-on-surface shadow-sm"
+ placeholder="Adicionar um item à lista..."
+ type="text"
+ autoComplete="off"
+ />
+ {/* Autocomplete dropdown */}
+ <AnimatePresence>
+ {suggestions.length > 0 && (
+   <motion.div
+     ref={dropdownRef}
+     initial={{ opacity: 0, y: -6 }}
+     animate={{ opacity: 1, y: 0 }}
+     exit={{ opacity: 0, y: -6 }}
+     transition={{ duration: 0.12 }}
+     className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-outline-variant/30 rounded-xl shadow-[0px_8px_24px_rgba(0,0,0,0.10)] overflow-hidden z-50"
+   >
+     {suggestions.map((s, i) => {
+       const { emoji, bg } = getCategoryStyle(s.category);
+       return (
+         <button
+           key={s.name}
+           type="button"
+           onMouseDown={(e) => { e.preventDefault(); selectSuggestion(s); }}
+           className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors cursor-pointer ${
+             i === activeSuggestion
+               ? 'bg-primary/8'
+               : 'hover:bg-slate-50'
+           } ${i > 0 ? 'border-t border-outline-variant/10' : ''}`}
+         >
+           <span className={`w-7 h-7 rounded-lg ${bg} flex items-center justify-center text-base flex-shrink-0`}>
+             {emoji}
+           </span>
+           <span className="flex-1 min-w-0">
+             <span className="block text-sm font-medium text-slate-800 truncate">{s.name}</span>
+             <span className="block text-[10px] text-slate-400 leading-tight">{s.category}</span>
+           </span>
+         </button>
+       );
+     })}
+   </motion.div>
+ )}
+ </AnimatePresence>
+ </div>
+ <button
+ type="submit"
+ disabled={!newItemText.trim() || addingItem}
+ className="h-[50px] px-4 bg-primary text-on-primary rounded-xl font-bold text-sm shadow-sm hover:bg-primary-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+ >
+ {addingItem ? (
+ <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+ ) : (
+ <Plus size={16} />
+ )}
+ {addingItem ? 'Adicionando...' : 'Adicionar'}
+ </button>
+ <button
+ type="button"
+ onClick={onGoToScan}
+ className="h-[50px] w-[50px] flex items-center justify-center text-primary border border-outline-variant/30 bg-surface-container-lowest rounded-xl hover:bg-surface-container-low cursor-pointer transition-colors flex-shrink-0"
+ title="Escanear código de barras"
+ >
+ <Scan size={18} />
+ </button>
+ </div>
+ </form>
+
+ {/* Floating savings bar card on bottom (Screen 7 style) */}
+ <div className="fixed bottom-[94px] left-5 right-5 z-45">
+ <div className="bg-primary text-white p-4 rounded-2xl shadow-[0px_8px_24px_rgba(0,105,72,0.2)] border border-[#6cf8bb]/10">
+ <div className="grid grid-cols-2 gap-2 mb-3 border-b border-white/10 pb-3">
+ <div className="flex flex-col">
+ <span className="text-[10px] font-semibold uppercase tracking-widest text-[#a0ffe2] opacity-95">Custo Estimado</span>
+ <span className="font-bold text-xl">R${currentTotal.toFixed(2)}</span>
+ </div>
+ <div className="flex flex-col items-end">
+ <span className="text-[10px] font-semibold uppercase tracking-widest text-[#a0ffe2] opacity-95">Melhor Disponível</span>
+ <span className="font-bold text-xl text-secondary-container">R${bestTotal.toFixed(2)}</span>
+ </div>
+ </div>
+ <div className="flex items-center justify-between">
+ <div className="flex items-center gap-1.5 text-xs text-[#a0ffe2]">
+ <span className="text-amber-300">★</span>
+ <span className="font-bold leading-none">Economia Potencial: R${potentialSavings.toFixed(2)}</span>
+ </div>
+ <button
+ type="button"
+ onClick={() => notify(`Rota de compras otimizada! Economia total de R$${potentialSavings.toFixed(2)} nas suas lojas.`, 'success')}
+ className="bg-secondary-container text-[#002113] active:bg-secondary active:scale-95 hover:bg-secondary transition-all px-4 py-2 rounded-full font-bold text-xs shadow-md cursor-pointer select-none"
+ >
+ Comprar com Lista
+ </button>
+ </div>
+ </div>
+ </div>
+ </div>
+ );
 }

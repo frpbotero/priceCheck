@@ -18,6 +18,11 @@ export class ProductsController {
     return this.products.findByBarcode(code);
   }
 
+  @Get(':id/deals')
+  findDeals(@Param('id') id: string) {
+    return this.products.findDeals(id);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string): Promise<Product> {
     return this.products.findOne(id);
