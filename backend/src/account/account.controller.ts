@@ -1,21 +1,23 @@
 import {
   Controller,
   Delete,
-  Headers,
   HttpCode,
   HttpStatus,
+  UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { AuthenticatedUser } from '../common/types/authenticated-user';
 import { AccountService } from './account.service';
 
-const ANONYMOUS_USER_ID = '00000000-0000-0000-0000-000000000000';
-
 @Controller('account')
+@UseGuards(JwtAuthGuard)
 export class AccountController {
   constructor(private readonly account: AccountService) {}
 
   @Delete()
   @HttpCode(HttpStatus.NO_CONTENT)
-  deleteAccount(@Headers('x-session-id') sessionId: string): Promise<void> {
-    return this.account.deleteAccount(sessionId || ANONYMOUS_USER_ID);
+  deleteAccount(@CurrentUser() user: AuthenticatedUser): Promise<void> {
+    return this.account.deleteAccount(user.id);
   }
 }

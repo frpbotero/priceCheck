@@ -1,3 +1,5 @@
+import { supabase } from './supabaseClient';
+
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001';
 
 export class ApiError extends Error {
@@ -16,14 +18,10 @@ interface ErrorBody {
   error?: string;
 }
 
-function getSessionId(): string {
-  const key = 'price_check_session_id';
-  let id = localStorage.getItem(key);
-  if (!id) {
-    id = crypto.randomUUID();
-    localStorage.setItem(key, id);
-  }
-  return id;
+async function authHeader(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 async function request<T>(
@@ -33,7 +31,7 @@ async function request<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'X-Session-Id': getSessionId(),
+    ...(await authHeader()),
   };
 
   const response = await fetch(`${API_URL}${path}`, {

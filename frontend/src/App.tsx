@@ -10,10 +10,12 @@ import BottomNavBar from './components/BottomNavBar';
 import { Menu, BellRing, Bell } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from './components/ui/Toast';
+import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { listsService } from './services/lists.service';
 
 export default function App() {
  const { notify } = useToast();
+ const [authReady, setAuthReady] = useState(false);
  const [activeTab, setActiveTab] = useState<AppTab>(AppTab.Home);
  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
  const [listItems, setListItems] = useState<ListItem[]>([]);
@@ -21,7 +23,37 @@ export default function App() {
  const [swappedAlts, setSwappedAlts] = useState<string[]>([]);
  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
+ // Auto-login anônimo: cria sessão real no Supabase sem exibir tela de login.
+ // Requer "Allow anonymous sign-ins" ativado no Dashboard do Supabase.
  useEffect(() => {
+ if (!isSupabaseConfigured) {
+ setAuthReady(true);
+ return;
+ }
+
+ let cancelled = false;
+
+ async function ensureAnonymousSession() {
+ const { data: { session } } = await supabase.auth.getSession();
+ if (session) {
+ if (!cancelled) setAuthReady(true);
+ return;
+ }
+ const { error } = await supabase.auth.signInAnonymously();
+ if (error) {
+ notify('Não foi possível iniciar a sessão: ' + error.message, 'error');
+ }
+ if (!cancelled) setAuthReady(true);
+ }
+
+ ensureAnonymousSession();
+
+ return () => { cancelled = true; };
+ }, [notify]);
+
+ useEffect(() => {
+ if (!authReady) return;
+
  let cancelled = false;
 
  async function loadActiveList() {
@@ -42,10 +74,8 @@ export default function App() {
 
  loadActiveList();
 
- return () => {
- cancelled = true;
- };
- }, [notify]);
+ return () => { cancelled = true; };
+ }, [authReady, notify]);
 
  const ensureActiveList = async (): Promise<string> => {
  if (activeListId) return activeListId;
@@ -54,7 +84,6 @@ export default function App() {
  return list.id;
  };
 
- // Toggle checklist checkbox items state
  const handleToggleItem = async (id: string) => {
  if (!activeListId) return;
  const current = listItems.find((item) => item.id === id);
@@ -76,7 +105,6 @@ export default function App() {
  }
  };
 
- // Delete item from list
  const handleDeleteItem = async (id: string) => {
  if (!activeListId) return;
  const previous = listItems;
@@ -90,7 +118,6 @@ export default function App() {
  }
  };
 
- // Switch Premium Rice with Traditional Rice alternative (Screen 2 Switch Item function)
  const handleSwitchAlternative = async (itemId: string) => {
  if (!activeListId) return;
 
@@ -103,7 +130,6 @@ export default function App() {
  }
  };
 
- // Quick-add item from inputs or listings
  const handleAddItem = async (name: string, category = 'Geral') => {
  const listId = await ensureActiveList();
  const created = await listsService.addItem(listId, {
@@ -115,7 +141,6 @@ export default function App() {
  setListItems((prev) => [...prev, created]);
  };
 
- // Quick-add structured item with images from home clicks
  const handleAddStructuredItem = async (payload: { productId?: string; name: string; size: string; category: string; price: number; imageUrl: string }) => {
  try {
  const listId = await ensureActiveList();
@@ -132,7 +157,6 @@ export default function App() {
  }
  };
 
- // Handles dynamic functional barcode scan completions
  const handleScanCompleted = (scannedProduct: Product) => {
  setSelectedProduct(scannedProduct);
  setActiveTab(AppTab.Home);
@@ -144,10 +168,17 @@ export default function App() {
 
  const listsCount = listItems.filter((i) => !i.checked).length;
 
+ if (!authReady) {
+ return (
+ <div className="min-h-screen bg-background text-on-surface flex items-center justify-center">
+ <div className="w-10 h-10 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
+ </div>
+ );
+ }
+
  return (
  <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans transition-colors duration-200">
 
- {/* Top Application Bar (Visual design templates) */}
  {!selectedProduct && activeTab !== AppTab.Scan && (
  <header className="sticky top-0 z-40 bg-surface-container-lowest hover:shadow-xs px-5 py-4 flex justify-between items-center h-16 border-b border-outline-variant/20 transition-colors">
  <div className="flex items-center gap-4.5">
@@ -184,7 +215,6 @@ export default function App() {
  </header>
  )}
 
- {/* Main Multi-screen layout render container */}
  <main className="flex-1 w-full flex flex-col relative overflow-x-hidden">
  {selectedProduct ? (
  <PriceHistoryView
@@ -235,7 +265,6 @@ export default function App() {
  )}
  </main>
 
- {/* Persistent global bottom bar controller */}
  {!selectedProduct && (
  <BottomNavBar
  activeTab={activeTab}

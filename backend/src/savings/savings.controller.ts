@@ -1,24 +1,26 @@
-import { Controller, Get, Headers } from '@nestjs/common';
+import { Controller, Get, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { AuthenticatedUser } from '../common/types/authenticated-user';
 import { SavingsService } from './savings.service';
 import { MonthlySavingsPoint, SavingsHistoryItem } from './savings.types';
 
-const ANONYMOUS_USER_ID = '00000000-0000-0000-0000-000000000000';
-
 @Controller('savings')
+@UseGuards(JwtAuthGuard)
 export class SavingsController {
   constructor(private readonly savings: SavingsService) {}
 
   @Get('history')
   getHistory(
-    @Headers('x-session-id') sessionId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<SavingsHistoryItem[]> {
-    return this.savings.getHistory(sessionId || ANONYMOUS_USER_ID);
+    return this.savings.getHistory(user.id);
   }
 
   @Get('monthly')
   getMonthly(
-    @Headers('x-session-id') sessionId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<MonthlySavingsPoint[]> {
-    return this.savings.getMonthly(sessionId || ANONYMOUS_USER_ID);
+    return this.savings.getMonthly(user.id);
   }
 }
