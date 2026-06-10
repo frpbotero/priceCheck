@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useCallback, type ChangeEvent } from 'reac
 import { Product } from '../types';
 import {
   Scan, RefreshCw, Check, Upload,
-  Volume2, VolumeX, AlertCircle, X, PackageSearch,
+  Volume2, VolumeX, AlertCircle, X, PackageSearch, Keyboard,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { productsService } from '../services/products.service';
@@ -25,6 +25,8 @@ export default function ScanTab({ onScanCompleted }: ScanTabProps) {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const [showManualInput, setShowManualInput] = useState(false);
+  const [manualCode, setManualCode] = useState('');
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -249,6 +251,56 @@ export default function ScanTab({ onScanCompleted }: ScanTabProps) {
         </div>
       )}
 
+      {/* Manual code input panel */}
+      <AnimatePresence>
+        {showManualInput && scanState.phase === 'idle' && (
+          <motion.div
+            key="manual-input"
+            initial={{ opacity: 0, y: -16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -16 }}
+            className="absolute top-20 left-0 w-full z-40 px-5"
+          >
+            <div className="bg-slate-900/95 border border-amber-400/30 rounded-2xl p-4 backdrop-blur-md shadow-xl">
+              <p className="text-amber-300 font-bold text-xs uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                <Keyboard size={12} />
+                Inserir código manualmente
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={manualCode}
+                  onChange={(e) => setManualCode(e.target.value.replace(/\D/g, ''))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && manualCode.trim()) {
+                      handleCode(manualCode.trim());
+                      setManualCode('');
+                      setShowManualInput(false);
+                    }
+                  }}
+                  placeholder="Ex: 7891234560001"
+                  className="flex-1 bg-slate-800 text-white font-mono text-sm px-3 py-2.5 rounded-xl border border-slate-700 outline-none focus:border-amber-400/60 placeholder:text-slate-600"
+                  autoFocus
+                />
+                <button
+                  onClick={() => {
+                    if (manualCode.trim()) {
+                      handleCode(manualCode.trim());
+                      setManualCode('');
+                      setShowManualInput(false);
+                    }
+                  }}
+                  className="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm rounded-xl transition-colors cursor-pointer"
+                >
+                  OK
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Result overlay */}
       <div className="absolute bottom-28 left-0 w-full z-30 px-5 flex flex-col items-center gap-3">
         <AnimatePresence>
@@ -396,6 +448,18 @@ export default function ScanTab({ onScanCompleted }: ScanTabProps) {
             title="Importar foto com código de barras"
           >
             <Upload size={14} />
+          </button>
+
+          <button
+            onClick={() => setShowManualInput((v) => !v)}
+            className={`w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center border transition-all cursor-pointer ${
+              showManualInput
+                ? 'bg-amber-400/30 text-amber-300 border-amber-400/40'
+                : 'bg-white/15 text-white border-white/20 hover:bg-white/25'
+            }`}
+            title="Inserir código manualmente"
+          >
+            <Keyboard size={14} />
           </button>
 
           <input

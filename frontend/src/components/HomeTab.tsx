@@ -55,9 +55,9 @@ export default function HomeTab({ onSelectProduct, onAddToList, onGoToScan }: Ho
 
   // Best deals guia — mostram ofertas conhecidas do catálogo SEFAZ
   const bestDeals = [
-    { id: 'bd_1', name: 'Leite Integral', size: '1 Litro', currentPrice: 3.49, strikePrice: 4.10, discount: '-15%', category: 'Frios e Laticínios', productRef: 'Leite Integral' },
-    { id: 'bd_2', name: 'Arroz Branco', size: '5kg', currentPrice: 18.20, strikePrice: 22.50, discount: '-19%', category: 'Grãos e Cereais', productRef: 'Arroz branco' },
-    { id: 'bd_3', name: 'Café Moído', size: '250g', currentPrice: 12.99, strikePrice: 14.45, discount: '-10%', category: 'Matinais e Café', productRef: 'Café moído' },
+    { id: 'bd_1', name: 'Leite Integral', size: '1 L', currentPrice: 3.99, strikePrice: 4.80, discount: '-17%', category: 'Frios e Laticínios', productRef: 'Leite Integral' },
+    { id: 'bd_2', name: 'Arroz Branco', size: '5 kg', currentPrice: 21.90, strikePrice: 26.90, discount: '-19%', category: 'Grãos e Cereais', productRef: 'Arroz branco' },
+    { id: 'bd_3', name: 'Café Moído', size: '500 g', currentPrice: 18.99, strikePrice: 23.90, discount: '-21%', category: 'Matinais e Café', productRef: 'Café moído' },
   ];
 
   const frequentlyPurchased = [
