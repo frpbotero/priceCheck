@@ -1,5 +1,5 @@
-import { api } from '../lib/apiClient';
 import { CrowdsourcedDeal, MapMarker } from '../types';
+import { getMockMapMarkers, getMockCrowdsourcedDeals } from '../data/mockProducts';
 
 export interface CreateDealPayload {
   productId: string;
@@ -9,8 +9,12 @@ export interface CreateDealPayload {
 }
 
 export const storesService = {
-  getMapMarkers: () => api.get<MapMarker[]>('/stores/map'),
-  getDeals: () => api.get<CrowdsourcedDeal[]>('/deals'),
-  createDeal: (payload: CreateDealPayload) =>
-    api.post<CrowdsourcedDeal>('/deals', payload),
+  getMapMarkers: (): Promise<MapMarker[]> =>
+    Promise.resolve(getMockMapMarkers()),
+
+  getDeals: (): Promise<CrowdsourcedDeal[]> =>
+    Promise.resolve(getMockCrowdsourcedDeals()),
+
+  createDeal: (_payload: CreateDealPayload): Promise<CrowdsourcedDeal> =>
+    Promise.reject(new Error('Envio de ofertas desativado no modo demonstração.')),
 };

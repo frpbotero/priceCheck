@@ -1,18 +1,14 @@
-import { api } from '../lib/apiClient';
+import {
+  searchMockProducts,
+  getMockProductById,
+  getMockProductByBarcode,
+  getMockProductDeals,
+} from '../data/mockProducts';
 import { Product } from '../types';
 
 export interface ProductQuery {
   category?: string;
   search?: string;
-}
-
-function toQueryString(query?: ProductQuery): string {
-  if (!query) return '';
-  const params = new URLSearchParams();
-  if (query.category) params.set('category', query.category);
-  if (query.search) params.set('search', query.search);
-  const qs = params.toString();
-  return qs ? `?${qs}` : '';
 }
 
 export interface StoreDeal {
@@ -21,11 +17,19 @@ export interface StoreDeal {
 }
 
 export const productsService = {
-  list: (query?: ProductQuery) =>
-    api.get<Product[]>(`/products${toQueryString(query)}`),
-  getById: (id: string) => api.get<Product>(`/products/${id}`),
-  getByBarcode: (code: string) =>
-    api.get<Product>(`/products/barcode/${encodeURIComponent(code)}`),
-  getDeals: (id: string) =>
-    api.get<StoreDeal[]>(`/products/${id}/deals`),
+  list: (query?: ProductQuery): Promise<Product[]> =>
+    Promise.resolve(searchMockProducts(query?.search, query?.category)),
+
+  getById: (id: string): Promise<Product> => {
+    const p = getMockProductById(id);
+    return p ? Promise.resolve(p) : Promise.reject(new Error('Produto não encontrado'));
+  },
+
+  getByBarcode: (code: string): Promise<Product> => {
+    const p = getMockProductByBarcode(code);
+    return p ? Promise.resolve(p) : Promise.reject(new Error('Produto não encontrado'));
+  },
+
+  getDeals: (id: string): Promise<StoreDeal[]> =>
+    Promise.resolve(getMockProductDeals(id)),
 };

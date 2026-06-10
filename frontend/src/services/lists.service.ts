@@ -1,5 +1,5 @@
-import { api } from '../lib/apiClient';
 import { ListItem, ShoppingList } from '../types';
+import { getMockProductById } from '../data/mockProducts';
 
 export interface AddItemPayload {
   productId?: string;
@@ -9,19 +9,127 @@ export interface AddItemPayload {
   price: number;
 }
 
-export const listsService = {
-  list: () => api.get<ShoppingList[]>('/lists'),
-  create: (name: string) => api.post<ShoppingList>('/lists', { name }),
-  remove: (listId: string) => api.delete<void>(`/lists/${listId}`),
+// ---------------------------------------------------------------------------
+// LocalStorage-backed mock list service
+// ---------------------------------------------------------------------------
+const LS_LISTS = 'mock_shopping_lists';
+const LS_ITEMS = 'mock_list_items';
 
-  getItems: (listId: string) =>
-    api.get<ListItem[]>(`/lists/${listId}/items`),
-  addItem: (listId: string, payload: AddItemPayload) =>
-    api.post<ListItem>(`/lists/${listId}/items`, payload),
-  toggleItem: (listId: string, itemId: string, checked: boolean) =>
-    api.patch<ListItem>(`/lists/${listId}/items/${itemId}`, { checked }),
-  swapItem: (listId: string, itemId: string) =>
-    api.post<ListItem>(`/lists/${listId}/items/${itemId}/swap`),
-  deleteItem: (listId: string, itemId: string) =>
-    api.delete<void>(`/lists/${listId}/items/${itemId}`),
+function uuid(): string {
+  return `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function loadLists(): ShoppingList[] {
+  try { return JSON.parse(localStorage.getItem(LS_LISTS) ?? '[]'); } catch { return []; }
+}
+function saveLists(ls: ShoppingList[]) {
+  localStorage.setItem(LS_LISTS, JSON.stringify(ls));
+}
+function loadItems(): ListItem[] {
+  try { return JSON.parse(localStorage.getItem(LS_ITEMS) ?? '[]'); } catch { return []; }
+}
+function saveItems(items: ListItem[]) {
+  localStorage.setItem(LS_ITEMS, JSON.stringify(items));
+}
+
+// Swap alternatives sourced from mock catalog
+const ALT_PAIRS: Record<string, string> = {
+  'prod_001': 'prod_019', // Arroz Branco → Arroz Integral
+  'prod_019': 'prod_001',
+  'prod_002': 'prod_020', // Feijão Carioca → Feijão Preto
+  'prod_020': 'prod_002',
+  'prod_004': 'prod_015', // Leite Integral → Manteiga (different but illustrative)
+  'prod_005': 'prod_006', // Café → Açúcar
+};
+
+export const listsService = {
+  list: (): Promise<ShoppingList[]> => {
+    return Promise.resolve(loadLists());
+  },
+
+  create: (name: string): Promise<ShoppingList> => {
+    const list: ShoppingList = { id: uuid(), name, createdAt: new Date().toISOString() };
+    const lists = loadLists();
+    lists.push(list);
+    saveLists(lists);
+    return Promise.resolve(list);
+  },
+
+  remove: (listId: string): Promise<void> => {
+    saveLists(loadLists().filter((l) => l.id !== listId));
+    saveItems(loadItems().filter((i) => (i as any).__listId !== listId));
+    return Promise.resolve();
+  },
+
+  getItems: (listId: string): Promise<ListItem[]> => {
+    const items = loadItems().filter((i) => (i as any).__listId === listId);
+    return Promise.resolve(items);
+  },
+
+  addItem: (listId: string, payload: AddItemPayload): Promise<ListItem> => {
+    // Enrich from mock catalog if productId given
+    let alt: ListItem['alternative'] = undefined;
+    const altId = payload.productId ? ALT_PAIRS[payload.productId] : undefined;
+    if (altId) {
+      const altProd = getMockProductById(altId);
+      if (altProd) {
+        alt = {
+          name: `${altProd.name} ${altProd.brand}`,
+          price: altProd.currentPrice,
+          savings: Math.max(0, +(payload.price - altProd.currentPrice).toFixed(2)),
+          imageUrl: '',
+        };
+      }
+    }
+
+    const item: ListItem & { __listId: string } = {
+      __listId: listId,
+      id: uuid(),
+      name: payload.name,
+      size: payload.size,
+      category: payload.category,
+      avgPrice: payload.price,
+      bestPrice: payload.price,
+      checked: false,
+      imageUrl: '',
+      alternative: alt,
+    };
+    const items = loadItems();
+    items.push(item);
+    saveItems(items);
+    return Promise.resolve(item);
+  },
+
+  toggleItem: (_listId: string, itemId: string, checked: boolean): Promise<ListItem> => {
+    const items = loadItems();
+    const idx = items.findIndex((i) => i.id === itemId);
+    if (idx === -1) return Promise.reject(new Error('Item não encontrado'));
+    items[idx] = { ...items[idx], checked };
+    saveItems(items);
+    return Promise.resolve(items[idx]);
+  },
+
+  swapItem: (_listId: string, itemId: string): Promise<ListItem> => {
+    const items = loadItems();
+    const idx = items.findIndex((i) => i.id === itemId);
+    if (idx === -1) return Promise.reject(new Error('Item não encontrado'));
+    const item = items[idx];
+    if (!item.alternative) return Promise.resolve(item);
+
+    const swapped: ListItem = {
+      ...item,
+      name: item.alternative.name,
+      avgPrice: item.alternative.price,
+      bestPrice: item.alternative.price,
+      alternative: undefined,
+    };
+    items[idx] = { ...swapped, ...(item as any).__listId ? { __listId: (item as any).__listId } : {} };
+    saveItems(items);
+    return Promise.resolve(swapped);
+  },
+
+  deleteItem: (_listId: string, itemId: string): Promise<void> => {
+    saveItems(loadItems().filter((i) => i.id !== itemId));
+    return Promise.resolve();
+  },
 };
