@@ -8,13 +8,7 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: false });
   const config = app.get(ConfigService);
 
-  // RNF08 — CORS restrito às origens do frontend (nunca *).
-  const corsOrigins =
-    config.get<string[]>('corsOrigins', { infer: true }) ?? [];
-  app.enableCors({
-    origin: corsOrigins,
-    credentials: true,
-  });
+  app.enableCors({ origin: '*' });
 
   // Validação de entrada nos DTOs (class-validator).
   app.useGlobalPipes(

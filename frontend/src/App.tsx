@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
 import { AppTab, Product, ListItem } from './types';
 import HomeTab from './components/HomeTab';
 import ListsTab from './components/ListsTab';
@@ -8,17 +7,13 @@ import StatsTab from './components/StatsTab';
 import ScanTab from './components/ScanTab';
 import PriceHistoryView from './components/PriceHistoryView';
 import BottomNavBar from './components/BottomNavBar';
-import AuthScreen from './components/AuthScreen';
-import { Menu, BellRing, Bell, LogOut } from 'lucide-react';
+import { Menu, BellRing, Bell } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from './components/ui/Toast';
-import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { listsService } from './services/lists.service';
 
 export default function App() {
  const { notify } = useToast();
- const [session, setSession] = useState<Session | null>(null);
- const [authLoading, setAuthLoading] = useState(true);
  const [activeTab, setActiveTab] = useState<AppTab>(AppTab.Home);
  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
  const [listItems, setListItems] = useState<ListItem[]>([]);
@@ -27,43 +22,6 @@ export default function App() {
  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
  useEffect(() => {
- if (!isSupabaseConfigured) {
- setAuthLoading(false);
- return;
- }
-
- supabase.auth.getSession().then(({ data }) => {
- setSession(data.session);
- setAuthLoading(false);
- });
-
- const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
- setSession(nextSession);
- setAuthLoading(false);
- });
-
- return () => data.subscription.unsubscribe();
- }, []);
-
- const handleLogout = async () => {
- const { error } = await supabase.auth.signOut();
- if (error) {
- notify(error.message, 'error');
- return;
- }
- notify('Saiu com sucesso.', 'success');
- setSelectedProduct(null);
- setActiveTab(AppTab.Home);
- };
-
-
- useEffect(() => {
- if (!session) {
- setActiveListId(null);
- setListItems([]);
- return;
- }
-
  let cancelled = false;
 
  async function loadActiveList() {
@@ -87,7 +45,7 @@ export default function App() {
  return () => {
  cancelled = true;
  };
- }, [session, notify]);
+ }, [notify]);
 
  const ensureActiveList = async (): Promise<string> => {
  if (activeListId) return activeListId;
@@ -185,24 +143,10 @@ export default function App() {
  };
 
  const listsCount = listItems.filter((i) => !i.checked).length;
- const userEmail = session?.user.email ?? '';
- const userInitial = userEmail.charAt(0).toUpperCase() || 'U';
-
- if (authLoading) {
- return (
- <div className="min-h-screen bg-background text-on-surface flex items-center justify-center">
- <div className="w-10 h-10 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
- </div>
- );
- }
-
- if (!session) {
- return <AuthScreen />;
- }
 
  return (
  <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans transition-colors duration-200">
- 
+
  {/* Top Application Bar (Visual design templates) */}
  {!selectedProduct && activeTab !== AppTab.Scan && (
  <header className="sticky top-0 z-40 bg-surface-container-lowest hover:shadow-xs px-5 py-4 flex justify-between items-center h-16 border-b border-outline-variant/20 transition-colors">
@@ -236,19 +180,6 @@ export default function App() {
  <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-error" />
  )}
  </button>
- <button
- onClick={handleLogout}
- className="p-1.5 rounded-xl border bg-surface-container-low text-slate-500 border-outline-variant/30 hover:text-error hover:border-error/30 transition-colors cursor-pointer"
- title="Sair"
- >
- <LogOut size={16} />
- </button>
- <div
- className="w-8 h-8 rounded-full bg-primary hover:bg-primary-container text-white flex items-center justify-center text-xs font-bold ring-2 ring-slate-100 select-none shadow-sm"
- title={userEmail}
- >
- {userInitial}
- </div>
  </div>
  </header>
  )}
