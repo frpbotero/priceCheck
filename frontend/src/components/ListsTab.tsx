@@ -1,6 +1,6 @@
 import { useState, useRef, FormEvent, useCallback, useEffect, type KeyboardEvent } from 'react';
 import { ListItem } from '../types';
-import { Check, Trash2, AlertTriangle, ArrowRightLeft, Sparkles, Plus, Scan, ShoppingBag } from 'lucide-react';
+import { Check, Trash2, AlertTriangle, ArrowRightLeft, Sparkles, Plus, Scan, ShoppingBag, Minus } from 'lucide-react';
 import { getCategoryStyle } from '../lib/categoryIcons';
 import { searchProducts, type ProductSuggestion } from '../data/productSuggestions';
 import { motion, AnimatePresence } from 'motion/react';
@@ -8,20 +8,26 @@ import { useToast } from './ui/Toast';
 
 interface ListsTabProps {
  listItems: ListItem[];
+ quantities: Record<string, number>;
+ onQuantityChange: (id: string, qty: number) => void;
  onToggleItem: (id: string) => void;
  onDeleteItem: (id: string) => void;
  onAddItem: (name: string, category?: string) => Promise<void>;
  onSwitchAlternative: (id: string) => void;
  onGoToScan: () => void;
+ onSelectProductById: (productId: string) => void;
 }
 
 export default function ListsTab({
  listItems,
+ quantities,
+ onQuantityChange,
  onToggleItem,
  onDeleteItem,
  onAddItem,
  onSwitchAlternative,
  onGoToScan,
+ onSelectProductById,
 }: ListsTabProps) {
  const { notify } = useToast();
  const [newItemText, setNewItemText] = useState('');
@@ -34,10 +40,16 @@ export default function ListsTab({
  const inputRef = useRef<HTMLInputElement>(null);
  const dropdownRef = useRef<HTMLDivElement>(null);
 
- // Expected values based on checklist items prices
- const currentTotal = listItems.reduce((acc, curr) => acc + curr.avgPrice, 0);
- const bestTotal = listItems.reduce((acc, curr) => acc + curr.bestPrice, 0);
- const potentialSavings = currentTotal - bestTotal;
+ const getQty = (id: string) => quantities[id] ?? 1;
+
+ const adjustQty = (id: string, delta: number) => {
+   onQuantityChange(id, Math.max(1, getQty(id) + delta));
+ };
+
+ // Totals: bestPrice (menor preço) and avgPrice (preço médio de mercado), both × quantity
+ const bestTotal = listItems.reduce((acc, item) => acc + item.bestPrice * getQty(item.id), 0);
+ const marketTotal = listItems.reduce((acc, item) => acc + item.avgPrice * getQty(item.id), 0);
+ const savings = Math.max(0, marketTotal - bestTotal);
 
  // Real-time price drop alert: find first item with >20% savings vs average
  const alertItem = listItems.find(
@@ -95,7 +107,6 @@ export default function ListsTab({
  }
  };
 
- // Handles adding item to checklist
  const handleAddNewItem = async (e: FormEvent) => {
  e.preventDefault();
  if (!newItemText.trim() || addingItem) return;
@@ -112,18 +123,24 @@ export default function ListsTab({
  }
  };
 
- // Handles swap alternative premium rice vs traditional rice
  const handleSwitchItem = (itemId: string) => {
  onSwitchAlternative(itemId);
  setSwitchedIds((prev) => [...prev, itemId]);
  };
 
- // Item containing alternative (Premium Rice Screen 2 style)
+ const handleItemClick = (item: ListItem) => {
+   if (!item.productId) {
+     notify('Produto sem dados de preço disponíveis.', 'info');
+     return;
+   }
+   onSelectProductById(item.productId);
+ };
+
  const itemWithAlt = listItems.find((item) => item.alternative && !switchedIds.includes(item.id));
 
  return (
  <div className="w-full max-w-md mx-auto pt-4 pb-44 px-5">
- {/* Real-time alert banner: only shown when a list item has >20% savings */}
+ {/* Real-time alert banner */}
  {alertItem && (
  <section className="relative overflow-hidden rounded-2xl bg-amber-500 text-slate-900 p-4 shadow-[0px_8px_24px_rgba(245,158,11,0.15)] flex items-center gap-4 mb-6">
  <div className="absolute -right-4 -top-4 opacity-10">
@@ -139,7 +156,7 @@ export default function ListsTab({
  </section>
  )}
 
- {/* Alternative Recommendation comparison Card (Premium Rice Screen 2 style) */}
+ {/* Alternative Recommendation comparison Card */}
  <AnimatePresence>
  {itemWithAlt && itemWithAlt.alternative && (
  <motion.section
@@ -158,14 +175,12 @@ export default function ListsTab({
 
  <div className="bg-surface-container-lowest rounded-2xl p-4 border border-outline-variant/30 shadow-[0px_4px_12px_rgba(0,0,0,0.03)]">
  <div className="grid grid-cols-2 gap-4 relative">
- {/* Visual Connector center line details matching layout */}
  <div className="absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5 pointer-events-none z-10 bg-surface-container-lowest py-1">
  <div className="w-[1px] h-6 bg-outline-variant/20"></div>
  <ArrowRightLeft size={12} className="text-slate-400" />
  <div className="w-[1px] h-6 bg-outline-variant/20"></div>
  </div>
 
- {/* Selected item */}
  <div className="space-y-2 pr-2">
    <span className="font-bold text-[9px] text-slate-400 uppercase tracking-wider block">Selecionado</span>
    {(() => { const { emoji, bg } = getCategoryStyle(itemWithAlt.category); return (
@@ -175,7 +190,6 @@ export default function ListsTab({
    <p className="text-slate-500 text-xs font-semibold">R${itemWithAlt.avgPrice.toFixed(2)}</p>
  </div>
 
- {/* Alternative item */}
  <div className="space-y-2 pl-6">
    <span className="font-bold text-[9px] text-primary uppercase tracking-wider block">Alternativa</span>
    {(() => { const { emoji, bg } = getCategoryStyle(itemWithAlt.category); return (
@@ -186,7 +200,6 @@ export default function ListsTab({
  </div>
  </div>
 
- {/* Savings switch container */}
  <div className="mt-4 pt-3 border-t border-outline-variant/20 flex items-center justify-between">
  <span className="bg-secondary-container/20 text-on-secondary-container px-3 py-1 rounded-full text-[10px] font-bold">
  Economia Potencial: R${itemWithAlt.alternative.savings.toFixed(2)}
@@ -204,95 +217,8 @@ export default function ListsTab({
  )}
  </AnimatePresence>
 
- {/* Shopping Checklist (Weekly Essentials stats design screen 2 & screen 7) */}
- <section className="space-y-3 mb-6">
- <div className="flex items-center justify-between">
- <div>
- <h3 className="font-bold text-lg text-slate-800">Itens Essenciais</h3>
- <p className="text-xs text-slate-400 mt-0.5">Itens marcados representam estoque ativo na despensa</p>
- </div>
- <span className="bg-slate-100 px-3 py-1 rounded-full text-xs font-bold text-slate-600">
- {listItems.length} {listItems.length === 1 ? 'Item' : 'Itens'}
- </span>
- </div>
-
- {/* Dynamic Checklist Rows */}
- <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1 no-scrollbar" ref={scrollContainerRef}>
- {listItems.map((item) => (
- <div
- key={item.id}
- className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all duration-200 ${
- item.checked
- ? 'bg-slate-50 border-outline-variant/10 '
- : 'bg-surface-container-lowest border-outline-variant/20 shadow-[0px_4px_12px_rgba(0,0,0,0.02)]'
- }`}
- >
- {/* Box controller */}
- <button
- onClick={() => onToggleItem(item.id)}
- className={`w-6 h-6 rounded-lg flex items-center justify-center border-2 transition-colors cursor-pointer ${
- item.checked
- ? 'bg-primary border-primary text-white'
- : 'border-slate-300 hover:border-primary'
- }`}
- >
- {item.checked && <Check size={14} className="stroke-[3]" />}
- </button>
-
- {/* Category icon */}
- {(() => {
-   const { emoji, bg } = getCategoryStyle(item.category);
-   return (
-     <div className={`w-10 h-10 rounded-lg ${bg} flex items-center justify-center flex-shrink-0 text-xl select-none`}>
-       {emoji}
-     </div>
-   );
- })()}
-
- {/* Name Details */}
- <div className="flex-1 min-w-0" onClick={() => onToggleItem(item.id)}>
- <p
- className={`font-semibold text-sm transition-all truncate ${
- item.checked ? 'text-slate-400 line-through' : 'text-slate-800 '
- }`}
- >
- {item.name}
- </p>
- <p className="text-[10px] text-slate-400 leading-tight truncate">{item.size}</p>
- </div>
-
- {/* Prices */}
- <div className="text-right flex flex-col items-end gap-0.5">
-   {item.avgPrice > 0 && item.avgPrice !== item.bestPrice && (
-     <span className="text-[10px] text-slate-400 line-through">R${item.avgPrice.toFixed(2)}</span>
-   )}
-   {item.bestPrice > 0 && (
-     <span className="text-xs font-bold text-primary">R${item.bestPrice.toFixed(2)}</span>
-   )}
- </div>
-
- {/* Delete */}
- <button
-   onClick={() => onDeleteItem(item.id)}
-   className="text-slate-300 hover:text-rose-500 transition-colors p-1.5 rounded-lg cursor-pointer hover:bg-rose-50 flex-shrink-0"
-   title="Remover item"
- >
-   <Trash2 size={15} />
- </button>
- </div>
- ))}
-
- {listItems.length === 0 && (
- <div className="text-center py-8 text-slate-400 text-xs">
- <ShoppingBag size={24} className="mx-auto mb-1 text-slate-300" />
- Sua lista está vazia. Adicione itens acima ou toque em ofertas populares!
- </div>
- )}
- </div>
- </section>
-
- {/* Search / Quick Add (Screen 2 pattern) */}
- <form onSubmit={handleAddNewItem} className="mt-4 space-y-2">
+ {/* Search / Quick Add */}
+ <form onSubmit={handleAddNewItem} className="mb-6 space-y-2">
  <div className="relative flex items-center gap-2">
  <div className="relative flex-1">
  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-outline pointer-events-none z-10">
@@ -346,17 +272,17 @@ export default function ListsTab({
  )}
  </AnimatePresence>
  </div>
+ {/* Submit button — just "+" */}
  <button
  type="submit"
  disabled={!newItemText.trim() || addingItem}
- className="h-[50px] px-4 bg-primary text-on-primary rounded-xl font-bold text-sm shadow-sm hover:bg-primary-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+ className="h-[50px] w-[50px] bg-primary text-on-primary rounded-xl font-bold shadow-sm hover:bg-primary-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center flex-shrink-0"
  >
  {addingItem ? (
  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
  ) : (
- <Plus size={16} />
+ <Plus size={20} />
  )}
- {addingItem ? 'Adicionando...' : 'Adicionar'}
  </button>
  <button
  type="button"
@@ -369,27 +295,140 @@ export default function ListsTab({
  </div>
  </form>
 
- {/* Floating savings bar card on bottom (Screen 7 style) */}
+ {/* Shopping Checklist */}
+ <section className="space-y-3 mb-6">
+ <div className="flex items-center justify-between">
+ <div>
+ <h3 className="font-bold text-lg text-slate-800">Itens Essenciais</h3>
+ <p className="text-xs text-slate-400 mt-0.5">Itens marcados representam estoque ativo na despensa</p>
+ </div>
+ <span className="bg-slate-100 px-3 py-1 rounded-full text-xs font-bold text-slate-600">
+ {listItems.length} {listItems.length === 1 ? 'Item' : 'Itens'}
+ </span>
+ </div>
+
+ <div className="space-y-2 pr-1" ref={scrollContainerRef}>
+ {listItems.map((item) => (
+ <div
+ key={item.id}
+ className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all duration-200 ${
+ item.checked
+ ? 'bg-slate-50 border-outline-variant/10'
+ : 'bg-surface-container-lowest border-outline-variant/20 shadow-[0px_4px_12px_rgba(0,0,0,0.02)]'
+ }`}
+ >
+ {/* Checkbox */}
+ <button
+ onClick={() => onToggleItem(item.id)}
+ className={`mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center border-2 transition-colors cursor-pointer flex-shrink-0 ${
+ item.checked
+ ? 'bg-primary border-primary text-white'
+ : 'border-slate-300 hover:border-primary'
+ }`}
+ >
+ {item.checked && <Check size={14} className="stroke-[3]" />}
+ </button>
+
+ {/* Clickable: image + name/size → PriceHistoryView */}
+ <div
+   className="flex items-start gap-3 flex-1 min-w-0 cursor-pointer"
+   onClick={() => handleItemClick(item)}
+ >
+   {(() => {
+     const { emoji, bg } = getCategoryStyle(item.category);
+     return (
+       <div className={`w-10 h-10 rounded-lg ${bg} flex items-center justify-center flex-shrink-0 text-xl select-none`}>
+         {emoji}
+       </div>
+     );
+   })()}
+
+   <div className="flex-1 min-w-0">
+     <p className={`font-semibold text-sm transition-all truncate ${item.checked ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
+       {item.name}
+     </p>
+     <p className="text-[10px] text-slate-400 leading-tight truncate">{item.size}</p>
+
+     {/* Quantity stepper — second line */}
+     <div
+       className="flex items-center gap-1.5 mt-2"
+       onClick={(e) => e.stopPropagation()}
+     >
+       <button
+         onClick={() => adjustQty(item.id, -1)}
+         disabled={getQty(item.id) <= 1}
+         className="w-5 h-5 rounded-md border border-outline-variant/40 flex items-center justify-center text-slate-500 hover:border-primary hover:text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+       >
+         <Minus size={10} />
+       </button>
+       <span className="text-xs font-bold text-slate-700 w-4 text-center tabular-nums">
+         {getQty(item.id)}
+       </span>
+       <button
+         onClick={() => adjustQty(item.id, 1)}
+         className="w-5 h-5 rounded-md border border-outline-variant/40 flex items-center justify-center text-slate-500 hover:border-primary hover:text-primary transition-colors cursor-pointer"
+       >
+         <Plus size={10} />
+       </button>
+     </div>
+   </div>
+ </div>
+
+ {/* Prices (multiplied by qty) */}
+ <div className="text-right flex flex-col items-end gap-0.5 flex-shrink-0">
+   {item.avgPrice > 0 && item.avgPrice !== item.bestPrice && (
+     <span className="text-[10px] text-slate-400 line-through">
+       R${(item.avgPrice * getQty(item.id)).toFixed(2)}
+     </span>
+   )}
+   {item.bestPrice > 0 && (
+     <span className="text-xs font-bold text-primary">
+       R${(item.bestPrice * getQty(item.id)).toFixed(2)}
+     </span>
+   )}
+ </div>
+
+ {/* Delete */}
+ <button
+   onClick={() => onDeleteItem(item.id)}
+   className="mt-0.5 text-slate-300 hover:text-rose-500 transition-colors p-1.5 rounded-lg cursor-pointer hover:bg-rose-50 flex-shrink-0"
+   title="Remover item"
+ >
+   <Trash2 size={15} />
+ </button>
+ </div>
+ ))}
+
+ {listItems.length === 0 && (
+ <div className="text-center py-8 text-slate-400 text-xs">
+ <ShoppingBag size={24} className="mx-auto mb-1 text-slate-300" />
+ Sua lista está vazia. Adicione itens acima ou toque em ofertas populares!
+ </div>
+ )}
+ </div>
+ </section>
+
+ {/* Floating savings bar — MENOR PREÇO vs PREÇO MÉDIO */}
  <div className="fixed bottom-[94px] left-5 right-5 z-45">
  <div className="bg-primary text-white p-4 rounded-2xl shadow-[0px_8px_24px_rgba(0,105,72,0.2)] border border-[#6cf8bb]/10">
  <div className="grid grid-cols-2 gap-2 mb-3 border-b border-white/10 pb-3">
  <div className="flex flex-col">
- <span className="text-[10px] font-semibold uppercase tracking-widest text-[#a0ffe2] opacity-95">Custo Estimado</span>
- <span className="font-bold text-xl">R${currentTotal.toFixed(2)}</span>
+ <span className="text-[10px] font-semibold uppercase tracking-widest text-[#a0ffe2] opacity-95">Menor Preço</span>
+ <span className="font-bold text-xl">R${bestTotal.toFixed(2)}</span>
  </div>
  <div className="flex flex-col items-end">
- <span className="text-[10px] font-semibold uppercase tracking-widest text-[#a0ffe2] opacity-95">Melhor Disponível</span>
- <span className="font-bold text-xl text-secondary-container">R${bestTotal.toFixed(2)}</span>
+ <span className="text-[10px] font-semibold uppercase tracking-widest text-[#a0ffe2] opacity-95">Preço Médio</span>
+ <span className="font-bold text-xl text-secondary-container">R${marketTotal.toFixed(2)}</span>
  </div>
  </div>
  <div className="flex items-center justify-between">
  <div className="flex items-center gap-1.5 text-xs text-[#a0ffe2]">
  <span className="text-amber-300">★</span>
- <span className="font-bold leading-none">Economia Potencial: R${potentialSavings.toFixed(2)}</span>
+ <span className="font-bold leading-none">Economia vs Mercado: R${savings.toFixed(2)}</span>
  </div>
  <button
  type="button"
- onClick={() => notify(`Rota de compras otimizada! Economia total de R$${potentialSavings.toFixed(2)} nas suas lojas.`, 'success')}
+ onClick={() => notify(`Rota de compras otimizada! Economia total de R$${savings.toFixed(2)} nas suas lojas.`, 'success')}
  className="bg-secondary-container text-[#002113] active:bg-secondary active:scale-95 hover:bg-secondary transition-all px-4 py-2 rounded-full font-bold text-xs shadow-md cursor-pointer select-none"
  >
  Comprar com Lista

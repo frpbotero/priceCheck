@@ -27,6 +27,7 @@ export interface Product {
 
 export interface ListItem {
   id: string;
+  productId?: string;
   name: string;
   size: string;
   category: string;

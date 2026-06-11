@@ -12,6 +12,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from './components/ui/Toast';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { listsService } from './services/lists.service';
+import { productsService } from './services/products.service';
 
 export default function App() {
  const { notify } = useToast();
@@ -21,6 +22,7 @@ export default function App() {
  const [listItems, setListItems] = useState<ListItem[]>([]);
  const [activeListId, setActiveListId] = useState<string | null>(null);
  const [swappedAlts, setSwappedAlts] = useState<string[]>([]);
+ const [listQuantities, setListQuantities] = useState<Record<string, number>>({});
  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
  // Auto-login anônimo: cria sessão real no Supabase sem exibir tela de login.
@@ -131,6 +133,11 @@ export default function App() {
  };
 
  const handleAddItem = async (name: string, category = 'Geral') => {
+ const existing = listItems.find((item) => item.name.toLowerCase() === name.toLowerCase());
+ if (existing) {
+   setListQuantities((prev) => ({ ...prev, [existing.id]: (prev[existing.id] ?? 1) + 1 }));
+   return;
+ }
  const listId = await ensureActiveList();
  const created = await listsService.addItem(listId, {
  name,
@@ -143,6 +150,14 @@ export default function App() {
 
  const handleAddStructuredItem = async (payload: { productId?: string; name: string; size: string; category: string; price: number; imageUrl: string }) => {
  try {
+   if (payload.productId) {
+     const existing = listItems.find((item) => item.productId === payload.productId);
+     if (existing) {
+       setListQuantities((prev) => ({ ...prev, [existing.id]: (prev[existing.id] ?? 1) + 1 }));
+       notify(`${payload.name} já está na lista. Quantidade atualizada.`, 'success');
+       return;
+     }
+   }
  const listId = await ensureActiveList();
  const created = await listsService.addItem(listId, {
  productId: payload.productId,
@@ -164,6 +179,15 @@ export default function App() {
 
  const handleSelectProduct = (product: Product) => {
  setSelectedProduct(product);
+ };
+
+ const handleSelectProductById = async (productId: string) => {
+ try {
+   const product = await productsService.getById(productId);
+   setSelectedProduct(product);
+ } catch (error) {
+   notify(error instanceof Error ? error.message : 'Produto não encontrado.', 'error');
+ }
  };
 
  const listsCount = listItems.filter((i) => !i.checked).length;
@@ -242,11 +266,14 @@ export default function App() {
  {activeTab === AppTab.Lists && (
  <ListsTab
  listItems={listItems}
+ quantities={listQuantities}
+ onQuantityChange={(id, qty) => setListQuantities((prev) => ({ ...prev, [id]: qty }))}
  onToggleItem={handleToggleItem}
  onDeleteItem={handleDeleteItem}
  onAddItem={handleAddItem}
  onSwitchAlternative={handleSwitchAlternative}
  onGoToScan={() => setActiveTab(AppTab.Scan)}
+ onSelectProductById={handleSelectProductById}
  />
  )}
  {activeTab === AppTab.Scan && (

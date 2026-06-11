@@ -29,6 +29,7 @@ export interface ListItemRow {
 /** Contrato de saída — alinhado ao `ListItem` do frontend. */
 export interface ListItem {
   id: string;
+  productId?: string;
   name: string;
   size: string;
   category: string;

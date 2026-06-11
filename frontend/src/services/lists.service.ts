@@ -67,29 +67,41 @@ export const listsService = {
   },
 
   addItem: (listId: string, payload: AddItemPayload): Promise<ListItem> => {
-    // Enrich from mock catalog if productId given
+    // Enrich prices and alternative from mock catalog if productId given
+    let itemAvgPrice = payload.price;
+    let itemBestPrice = payload.price;
     let alt: ListItem['alternative'] = undefined;
-    const altId = payload.productId ? ALT_PAIRS[payload.productId] : undefined;
-    if (altId) {
-      const altProd = getMockProductById(altId);
-      if (altProd) {
-        alt = {
-          name: `${altProd.name} ${altProd.brand}`,
-          price: altProd.currentPrice,
-          savings: Math.max(0, +(payload.price - altProd.currentPrice).toFixed(2)),
-          imageUrl: '',
-        };
+
+    if (payload.productId) {
+      const sourceProd = getMockProductById(payload.productId);
+      if (sourceProd) {
+        itemAvgPrice = sourceProd.avgPrice;
+        itemBestPrice = sourceProd.bestPrice ?? sourceProd.currentPrice;
+      }
+
+      const altId = ALT_PAIRS[payload.productId];
+      if (altId) {
+        const altProd = getMockProductById(altId);
+        if (altProd) {
+          alt = {
+            name: `${altProd.name} ${altProd.brand}`,
+            price: altProd.currentPrice,
+            savings: Math.max(0, +(itemBestPrice - altProd.currentPrice).toFixed(2)),
+            imageUrl: '',
+          };
+        }
       }
     }
 
     const item: ListItem & { __listId: string } = {
       __listId: listId,
       id: uuid(),
+      productId: payload.productId,
       name: payload.name,
       size: payload.size,
       category: payload.category,
-      avgPrice: payload.price,
-      bestPrice: payload.price,
+      avgPrice: itemAvgPrice,
+      bestPrice: itemBestPrice,
       checked: false,
       imageUrl: '',
       alternative: alt,

@@ -9,6 +9,7 @@ import {
 export function toListItem(row: ListItemRow): ListItem {
   return {
     id: row.id,
+    productId: row.product_id ?? undefined,
     name: row.name,
     size: row.size,
     category: row.category,
