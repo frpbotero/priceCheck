@@ -62,7 +62,29 @@ export default function App() {
  try {
  const lists = await listsService.list();
  const activeList = lists[0] ?? await listsService.create('Weekly Essentials');
- const items = await listsService.getItems(activeList.id);
+ const raw = await listsService.getItems(activeList.id);
+
+ // Deduplicate by name (keep the item with most data — has productId or non-zero price)
+ const seen = new Map<string, ListItem>();
+ for (const item of raw) {
+   const key = item.name.trim().toLowerCase();
+   const existing = seen.get(key);
+   if (!existing) {
+     seen.set(key, item);
+   } else {
+     const itemScore = (item.productId ? 1 : 0) + (item.bestPrice > 0 ? 1 : 0);
+     const existingScore = (existing.productId ? 1 : 0) + (existing.bestPrice > 0 ? 1 : 0);
+     if (itemScore > existingScore) {
+       // remove the worse one from storage
+       await listsService.deleteItem(activeList.id, existing.id);
+       seen.set(key, item);
+     } else {
+       await listsService.deleteItem(activeList.id, item.id);
+     }
+   }
+ }
+ const items = Array.from(seen.values());
+
  if (!cancelled) {
  setActiveListId(activeList.id);
  setListItems(items);
@@ -150,13 +172,17 @@ export default function App() {
 
  const handleAddStructuredItem = async (payload: { productId?: string; name: string; size: string; category: string; price: number; imageUrl: string }) => {
  try {
-   if (payload.productId) {
-     const existing = listItems.find((item) => item.productId === payload.productId);
-     if (existing) {
-       setListQuantities((prev) => ({ ...prev, [existing.id]: (prev[existing.id] ?? 1) + 1 }));
-       notify(`${payload.name} já está na lista. Quantidade atualizada.`, 'success');
-       return;
-     }
+   const existingById = payload.productId
+     ? listItems.find((item) => item.productId === payload.productId)
+     : undefined;
+   const existingByName = listItems.find(
+     (item) => item.name.trim().toLowerCase() === payload.name.trim().toLowerCase()
+   );
+   const existing = existingById ?? existingByName;
+   if (existing) {
+     setListQuantities((prev) => ({ ...prev, [existing.id]: (prev[existing.id] ?? 1) + 1 }));
+     notify(`${payload.name} já está na lista. Quantidade atualizada.`, 'success');
+     return;
    }
  const listId = await ensureActiveList();
  const created = await listsService.addItem(listId, {
