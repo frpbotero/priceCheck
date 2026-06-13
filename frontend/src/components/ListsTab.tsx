@@ -1,10 +1,11 @@
 import { useState, useRef, FormEvent, useCallback, useEffect, type KeyboardEvent } from 'react';
 import { ListItem } from '../types';
-import { Check, Trash2, AlertTriangle, ArrowRightLeft, Sparkles, Plus, Scan, ShoppingBag, Minus } from 'lucide-react';
+import { Check, Trash2, AlertTriangle, ArrowRightLeft, Sparkles, Plus, Scan, ShoppingBag, Minus, X, Clock } from 'lucide-react';
 import { getCategoryStyle } from '../lib/categoryIcons';
 import { searchProducts, type ProductSuggestion } from '../data/productSuggestions';
 import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from './ui/Toast';
+import { api } from '../lib/apiClient';
 
 interface ListsTabProps {
  listItems: ListItem[];
@@ -30,6 +31,7 @@ export default function ListsTab({
  onSelectProductById,
 }: ListsTabProps) {
  const { notify } = useToast();
+ const [showPersonalShopperModal, setShowPersonalShopperModal] = useState(false);
  const [newItemText, setNewItemText] = useState('');
  const [addingItem, setAddingItem] = useState(false);
  const [switchedIds, setSwitchedIds] = useState<string[]>([]);
@@ -139,6 +141,7 @@ export default function ListsTab({
  const itemWithAlt = listItems.find((item) => item.alternative && !switchedIds.includes(item.id));
 
  return (
+ <>
  <div className="w-full max-w-md mx-auto pt-4 pb-44 px-5">
  {/* Real-time alert banner */}
  {alertItem && (
@@ -428,7 +431,10 @@ export default function ListsTab({
  </div>
  <button
  type="button"
- onClick={() => notify(`Rota de compras otimizada! Economia total de R$${savings.toFixed(2)} nas suas lojas.`, 'success')}
+ onClick={() => {
+   setShowPersonalShopperModal(true);
+   api.post('/events', { event_name: 'personal_shopper_interest' }).catch(() => {});
+ }}
  className="bg-secondary-container text-[#002113] active:bg-secondary active:scale-95 hover:bg-secondary transition-all px-4 py-2 rounded-full font-bold text-xs shadow-md cursor-pointer select-none"
  >
  Comprar com Lista
@@ -437,5 +443,51 @@ export default function ListsTab({
  </div>
  </div>
  </div>
+
+ {/* Modal Personal Shopper */}
+ <AnimatePresence>
+   {showPersonalShopperModal && (
+     <motion.div
+       initial={{ opacity: 0 }}
+       animate={{ opacity: 1 }}
+       exit={{ opacity: 0 }}
+       className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm"
+       onClick={() => setShowPersonalShopperModal(false)}
+     >
+       <motion.div
+         initial={{ y: 80, opacity: 0 }}
+         animate={{ y: 0, opacity: 1 }}
+         exit={{ y: 80, opacity: 0 }}
+         transition={{ type: 'spring', stiffness: 340, damping: 30 }}
+         className="w-full max-w-md bg-white rounded-t-3xl p-6 pb-10 shadow-2xl"
+         onClick={(e) => e.stopPropagation()}
+       >
+         <div className="flex justify-between items-start mb-4">
+           <div className="flex items-center gap-2 text-primary">
+             <Clock size={20} />
+             <span className="text-xs font-bold uppercase tracking-widest">Em breve</span>
+           </div>
+           <button
+             onClick={() => setShowPersonalShopperModal(false)}
+             className="text-slate-400 hover:text-slate-600 transition-colors"
+           >
+             <X size={20} />
+           </button>
+         </div>
+         <h2 className="text-lg font-bold text-slate-800 mb-2">Personal Shopper</h2>
+         <p className="text-sm text-slate-600 leading-relaxed">
+           Em breve você terá uma funcionalidade de Personal Shopper, onde buscamos o melhor preço e entregaremos para você em 4h.
+         </p>
+         <button
+           onClick={() => setShowPersonalShopperModal(false)}
+           className="mt-6 w-full bg-primary text-white font-bold py-3 rounded-2xl active:scale-95 transition-transform text-sm"
+         >
+           Entendi, aguardo!
+         </button>
+       </motion.div>
+     </motion.div>
+   )}
+ </AnimatePresence>
+ </>
  );
 }
