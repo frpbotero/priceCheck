@@ -142,7 +142,7 @@ export default function ListsTab({
 
  return (
  <>
- <div className="w-full max-w-md mx-auto pt-4 pb-44 px-5">
+ <div className="w-full max-w-md mx-auto pt-4 pb-64 px-5">
  {/* Real-time alert banner */}
  {alertItem && (
  <section className="relative overflow-hidden rounded-2xl bg-amber-500 text-slate-900 p-4 shadow-[0px_8px_24px_rgba(245,158,11,0.15)] flex items-center gap-4 mb-6">
